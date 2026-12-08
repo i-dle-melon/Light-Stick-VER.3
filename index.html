@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#121212">
-  <title>應援棒控制｜i-dle VER.3</title>
+  <title>手燈控制｜i-dle VER.3</title>
   <style>
     :root {
       color-scheme: dark;
@@ -228,6 +228,22 @@
     .swatch::before { width: 22px; height: 22px; border: 1px solid #fff5; border-radius: 50%; background: var(--swatch); content: ""; }
     .swatch[aria-pressed="true"] { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
     .color-picker { cursor: pointer; }
+    .color-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(84px, 32%); align-items: center; gap: 10px; margin-top: 6px; }
+    .color-layout .colors { margin-top: 0; }
+    .wheel-control { display: grid; justify-items: center; gap: 4px; min-width: 0; }
+    .wheel-label { color: var(--muted); font-size: .75rem; }
+    .color-wheel {
+      position: relative; width: min(100%, 112px); aspect-ratio: 1; border-radius: 50%;
+      background: radial-gradient(circle closest-side, #fff, #fff0),
+        conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+      box-shadow: 0 0 0 1px var(--line); cursor: crosshair; touch-action: none; user-select: none;
+    }
+    .color-wheel:focus-visible { outline: 3px solid var(--primary); outline-offset: 4px; }
+    .wheel-thumb {
+      position: absolute; left: 50%; top: 50%; width: 15px; height: 15px;
+      transform: translate(-50%, -50%); border: 2px solid #fff; border-radius: 50%;
+      background: var(--lamp); box-shadow: 0 0 0 1px #222, 0 1px 3px #0008; pointer-events: none;
+    }
     input[type="range"] { width: 100%; height: 26px; margin: 2px 0 0; accent-color: var(--primary); }
     .modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 7px; }
     .modes label { position: relative; cursor: pointer; }
@@ -271,19 +287,19 @@
   <aside class="sidebar">
     <a class="brand" href="#lights">
       <span class="brand-mark" aria-hidden="true">i-dle*</span>
-      <span class="brand-copy"><strong>應援棒控制</strong><small>Light Stick VER.3</small></span>
+      <span class="brand-copy"><strong>手燈控制</strong><small>Light Stick VER.3</small></span>
     </a>
     <nav aria-label="主要導覽">
-      <span class="nav-group">應援棒</span>
+      <span class="nav-group">手燈</span>
       <a class="nav-link" href="#lights" data-route="lights" aria-current="page"><span class="icon" aria-hidden="true">✦</span>燈光控制</a>
       <a class="nav-link" href="#device" data-route="device"><span class="icon" aria-hidden="true">⚙</span>裝置設定</a>
     </nav>
-    <div class="sidebar-footer"><span>i-dle LIGHT STICK VER.3</span><br><a href="https://apps.apple.com/tw/app/i-dle-light-stick-ver-3/id6758757126" target="_blank" rel="noopener noreferrer">官方 App 說明</a></div>
+    <div class="sidebar-footer"><span>i-dle LIGHT STICK VER.3</span></div>
   </aside>
   <div class="main-shell">
     <header class="topbar">
-      <strong class="desktop-title">應援棒控制</strong>
-      <a href="#lights" class="brand mobile-brand"><span class="brand-mark" aria-hidden="true">i-dle*</span><span class="brand-copy"><strong>應援棒控制</strong><small>Light Stick VER.3</small></span></a>
+      <strong class="desktop-title">手燈控制</strong>
+      <a href="#lights" class="brand mobile-brand"><span class="brand-mark" aria-hidden="true">i-dle*</span><span class="brand-copy"><strong>手燈控制</strong><small>Light Stick VER.3</small></span></a>
       <div class="top-actions">
         <span id="connection-status" class="pill status" role="status">未連線</span>
         <button class="pill" type="button" id="theme" aria-label="切換淺色主題" aria-pressed="false">☀ 淺色</button>
@@ -297,18 +313,18 @@
         </div>
         <div class="card connect-card">
           <div class="connect-copy">
-            <h2>第三代應援棒</h2>
+            <h2>第三代手燈</h2>
             <p id="connect-help" role="status">長按上方按鈕約 3 秒，等藍燈閃爍後搜尋。</p>
             <a class="text-link" href="#device">查看藍牙測試結果</a>
           </div>
-          <button type="button" id="connect" class="button primary" aria-describedby="connect-help">搜尋應援棒</button>
+          <button type="button" id="connect" class="button primary" aria-describedby="connect-help">搜尋手燈</button>
         </div>
         <details class="card safari-guide" id="safari-guide" hidden>
           <summary>Safari 藍牙設定｜只允許這個網站</summary>
           <ol>
             <li>安裝 beacio 並允許藍牙。<a href="https://apps.apple.com/tw/app/beacio/id6761301368">前往 App Store</a></li>
             <li>用 Safari 分頁開啟本頁。點網址列的「頁面選單」，在「管理延伸功能」啟用 beacio，再點選 beacio。</li>
-            <li>選「允許一天」或「一律允許此網站」，再回來按「搜尋應援棒」。</li>
+            <li>選「允許一天」或「一律允許此網站」，再回來按「搜尋手燈」。</li>
           </ol>
           <p class="help">如果已允許所有網站，到「設定 → App → Safari → 延伸功能 → beacio」把「其他網站」改成「詢問」，再回到本頁授權。</p>
         </details>
@@ -334,13 +350,21 @@
             <div class="fields">
               <fieldset>
                 <legend>顏色</legend>
-                <div class="colors" id="colors">
-                  <button class="swatch" aria-label="紫色" aria-pressed="true" style="--swatch:#b78cff" data-color="#b78cff" type="button"></button>
-                  <button class="swatch" aria-label="紅色" aria-pressed="false" style="--swatch:#ff5c76" data-color="#ff5c76" type="button"></button>
-                  <button class="swatch" aria-label="白色" aria-pressed="false" style="--swatch:#f2f0ff" data-color="#f2f0ff" type="button"></button>
-                  <button class="swatch" aria-label="藍色" aria-pressed="false" style="--swatch:#63a4ff" data-color="#63a4ff" type="button"></button>
-                  <button class="swatch" aria-label="綠色" aria-pressed="false" style="--swatch:#48df8d" data-color="#48df8d" type="button"></button>
-                  <input class="color-picker" id="color" type="color" value="#b78cff" aria-label="自訂顏色">
+                <div class="color-layout">
+                  <div class="colors" id="colors">
+                    <button class="swatch" aria-label="紫色" aria-pressed="true" style="--swatch:#b78cff" data-color="#b78cff" type="button"></button>
+                    <button class="swatch" aria-label="紅色" aria-pressed="false" style="--swatch:#ff5c76" data-color="#ff5c76" type="button"></button>
+                    <button class="swatch" aria-label="白色" aria-pressed="false" style="--swatch:#f2f0ff" data-color="#f2f0ff" type="button"></button>
+                    <button class="swatch" aria-label="藍色" aria-pressed="false" style="--swatch:#63a4ff" data-color="#63a4ff" type="button"></button>
+                    <button class="swatch" aria-label="綠色" aria-pressed="false" style="--swatch:#48df8d" data-color="#48df8d" type="button"></button>
+                    <input class="color-picker" id="color" type="color" value="#b78cff" aria-label="自訂顏色">
+                  </div>
+                  <div class="wheel-control">
+                    <div id="color-wheel" class="color-wheel" role="slider" tabindex="0" aria-label="彩色色盤" aria-describedby="wheel-help" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0">
+                      <span class="wheel-thumb" id="wheel-thumb" aria-hidden="true"></span>
+                    </div>
+                    <span class="wheel-label" id="wheel-help">拖曳選色</span>
+                  </div>
                 </div>
               </fieldset>
               <div>
@@ -367,7 +391,7 @@
       </section>
 
       <section id="device" aria-labelledby="device-title" hidden>
-        <div class="page-head"><h1 id="device-title">裝置設定</h1><p class="muted">查看目前連線的應援棒及其電量。</p></div>
+        <div class="page-head"><h1 id="device-title">裝置設定</h1><p class="muted">查看目前連線的手燈及其電量。</p></div>
         <div class="card">
           <h2>連線資訊</h2>
           <dl class="rows">
@@ -438,8 +462,80 @@
       document.querySelector('meta[name="theme-color"]').content = isLight ? '#faf8fc' : '#121212';
     }
 
-    function setColor(color) {
+    const colorWheel = get('color-wheel');
+    const wheelThumb = get('wheel-thumb');
+    let wheelPointer = null;
+    let wheelHue = 0;
+    let wheelSaturation = 0;
+    const clampUnit = x => Math.max(0, Math.min(1, x));
+    const wrapHue = x => (x % 360 + 360) % 360;
+
+    function wheelColor(hue, saturation) {
+      const h = wrapHue(hue) / 60;
+      const x = saturation * (1 - Math.abs(h % 2 - 1));
+      const rgb = [[saturation, x, 0], [x, saturation, 0], [0, saturation, x],
+        [0, x, saturation], [x, 0, saturation], [saturation, 0, x]][Math.floor(h)];
+      return '#' + rgb.map(c => Math.round((c + 1 - saturation) * 255).toString(16).padStart(2, '0')).join('');
+    }
+
+    function syncWheel(color, preservePosition = false) {
+      const [r, g, b] = color.slice(1).match(/../g).map(v => parseInt(v, 16) / 255);
+      const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+      if (!preservePosition) {
+        wheelSaturation = max ? d / max : 0;
+        if (d) wheelHue = wrapHue(60 * (r === max ? (g - b) / d : g === max ? (b - r) / d + 2 : (r - g) / d + 4));
+      }
+      const angle = wheelHue * Math.PI / 180;
+      const distance = wheelSaturation * 49;
+      wheelThumb.style.left = (50 + Math.sin(angle) * distance) + '%';
+      wheelThumb.style.top = (50 - Math.cos(angle) * distance) + '%';
+      colorWheel.setAttribute('aria-valuenow', String(Math.round(wheelHue) % 360));
+      colorWheel.setAttribute('aria-valuetext', color.toUpperCase() + '，飽和度 ' + Math.round(wheelSaturation * 100) + '%');
+    }
+
+    function pickWheel(event) {
+      const box = colorWheel.getBoundingClientRect();
+      const radius = Math.min(box.width, box.height) / 2;
+      if (!radius) return;
+      const dx = (event.clientX - box.left - box.width / 2) / radius;
+      const dy = (event.clientY - box.top - box.height / 2) / radius;
+      wheelSaturation = clampUnit(Math.hypot(dx, dy));
+      if (wheelSaturation) wheelHue = wrapHue(Math.atan2(dx, -dy) * 180 / Math.PI);
+      setColor(wheelColor(wheelHue, wheelSaturation), true);
+    }
+
+    colorWheel.addEventListener('pointerdown', event => {
+      if (wheelPointer !== null || event.button !== 0) return;
+      wheelPointer = event.pointerId;
+      colorWheel.setPointerCapture(wheelPointer);
+      pickWheel(event);
+    });
+    colorWheel.addEventListener('pointermove', event => {
+      if (event.pointerId === wheelPointer) pickWheel(event);
+    });
+    colorWheel.addEventListener('pointerup', event => {
+      if (event.pointerId !== wheelPointer) return;
+      pickWheel(event);
+      wheelPointer = null;
+    });
+    for (const type of ['pointercancel', 'lostpointercapture']) colorWheel.addEventListener(type, event => {
+      if (event.pointerId === wheelPointer) wheelPointer = null;
+    });
+    colorWheel.addEventListener('keydown', event => {
+      if (event.key === 'ArrowRight') wheelHue = wrapHue(wheelHue + 5);
+      else if (event.key === 'ArrowLeft') wheelHue = wrapHue(wheelHue - 5);
+      else if (event.key === 'ArrowUp') wheelSaturation = clampUnit(wheelSaturation + .05);
+      else if (event.key === 'ArrowDown') wheelSaturation = clampUnit(wheelSaturation - .05);
+      else if (event.key === 'Home') wheelHue = 0;
+      else if (event.key === 'End') wheelHue = 359;
+      else return;
+      event.preventDefault();
+      setColor(wheelColor(wheelHue, wheelSaturation), true);
+    });
+
+    function setColor(color, fromWheel = false) {
       colorInput.value = color;
+      syncWheel(colorInput.value, fromWheel);
       if (get('lamp').dataset.animation === 'concert') get('effects').querySelector('input[value="steady"]').checked = true;
       updatePreview();
     }
@@ -471,7 +567,7 @@
       get('device-status').textContent = statusText;
       get('device-name').textContent = device ? device.name || '未命名藍牙裝置' : '—';
       get('device-battery').textContent = isConnected ? '讀取中' : '—';
-      get('connect').textContent = isConnected ? '已連線' : lastDevice ? '重新連線' : '搜尋應援棒';
+      get('connect').textContent = isConnected ? '已連線' : lastDevice ? '重新連線' : '搜尋手燈';
       get('connect').disabled = isConnected;
       get('disconnect').disabled = !isConnected;
     }
@@ -566,14 +662,14 @@
       connectionPending = true;
       get('connect').disabled = true;
       get('connect').textContent = '重新連線中';
-      get('connect-help').textContent = '正在重新連線同一支應援棒。';
+      get('connect-help').textContent = '正在重新連線同一支手燈。';
       addTestStep(automatic ? '自動嘗試重新連線。' : '正在嘗試手動重新連線。');
       try {
         await connectGatt(lastDevice, true);
       } catch (error) {
         lastDevice = null;
         showConnection();
-        get('connect-help').textContent = '重新連線失敗。請讓應援棒進入配對模式，再按「搜尋應援棒」。';
+        get('connect-help').textContent = '重新連線失敗。請讓手燈進入配對模式，再按「搜尋手燈」。';
         addTestStep('GATT 藍牙重新連線失敗。', error);
       } finally {
         connectionPending = false;
@@ -595,7 +691,7 @@
       const info = get('connect-help');
       startTestReport();
       if (!window.isSecureContext) {
-        info.textContent = '請以 HTTPS 網址開啟這個網頁，再搜尋應援棒。';
+        info.textContent = '請以 HTTPS 網址開啟這個網頁，再搜尋手燈。';
         return;
       }
       if (!canRequestBluetooth()) {
@@ -612,7 +708,7 @@
       connectionPending = true;
       automaticReconnectAvailable = true;
       button.disabled = true;
-      info.textContent = '請在裝置清單中選取你的應援棒。';
+      info.textContent = '請在裝置清單中選取你的手燈。';
       addTestStep('正在請求藍牙裝置清單。');
       let device;
       try {
@@ -630,7 +726,7 @@
           info.textContent = '藍牙權限尚未允許。請檢查 beacio 的藍牙與目前網站權限。';
           return;
         }
-        info.textContent = device ? '連線失敗，請重新讓應援棒進入配對模式。' : '尚未選取裝置，可再搜尋一次。';
+        info.textContent = device ? '連線失敗，請重新讓手燈進入配對模式。' : '尚未選取裝置，可再搜尋一次。';
       } finally {
         connectionPending = false;
       }
@@ -657,6 +753,7 @@
     safariGuide.open = isMobileSafari && !canRequestBluetooth();
     startTestReport();
     showRoute();
+    syncWheel(colorInput.value);
     updatePreview();
   </script>
 </body>
