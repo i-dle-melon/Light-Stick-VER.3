@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#121212">
+  <title>應援棒控制｜i-dle VER.3</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #121212;
+      --surface: #1e1e1e;
+      --soft: #252525;
+      --line: #333;
+      --text: #f5f5f5;
+      --muted: #b4b4b4;
+      --primary: #00cd3c;
+      --button-text: #061b0c;
+      --accent-soft: #152b1a;
+      --sidebar: 248px;
+      --lamp: #b78cff;
+      --glow: 0.8;
+      --cycle: 1.8s;
+      font-family: "PingFang TC", "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg: #faf8fc;
+      --surface: #fff;
+      --soft: #f3eef7;
+      --line: #d8cfe0;
+      --text: #202124;
+      --muted: #61596a;
+      --primary: #5e0e8b;
+      --button-text: #fff;
+      --accent-soft: #f0e7f6;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-size: 1rem; line-height: 1.6; }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: default; }
+    a { color: inherit; text-decoration: none; }
+    h1, h2, h3, p { margin: 0; }
+    h1, h2, h3 { line-height: 1.3; }
+    h1 { font-size: clamp(1.75rem, 4vw, 2rem); letter-spacing: -0.025em; }
+    h2 { font-size: 1.2rem; }
+    p, dd { overflow-wrap: anywhere; }
+    :focus-visible { outline: 3px solid var(--primary); outline-offset: 4px; }
+    .skip { position: fixed; top: 10px; left: 12px; z-index: 10; padding: 8px 16px; transform: translateY(-170%); }
+    .skip:focus { transform: none; }
+    .sidebar {
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      width: var(--sidebar);
+      padding: 24px 16px;
+      background: var(--surface);
+      border-right: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: 11px; padding: 4px 10px 24px; }
+    .brand-mark {
+      display: grid;
+      width: 40px;
+      height: 40px;
+      flex: 0 0 40px;
+      place-items: center;
+      border: 1px solid #ffffff47;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #20c97a, #39b7d8 42%, #6546d4);
+      box-shadow: 0 8px 24px #4c76d736;
+      color: #fff;
+      font-size: 0.875rem;
+      font-weight: 900;
+      letter-spacing: -0.055em;
+    }
+    .brand-copy { display: grid; gap: 1px; line-height: 1.3; }
+    .brand-copy small { color: var(--muted); font-size: 0.8125rem; }
+    .nav-group { display: block; padding: 0 16px 8px; color: var(--muted); font-size: 0.875rem; }
+    .nav-link {
+      display: flex;
+      min-height: 48px;
+      align-items: center;
+      gap: 13px;
+      margin: 4px 0;
+      padding: 10px 15px;
+      border-radius: 13px;
+      color: var(--muted);
+      font-weight: 650;
+    }
+    .nav-link:hover, .nav-link[aria-current] { background: var(--soft); color: var(--primary); }
+    .icon { display: inline-grid; width: 1.5rem; height: 1.5rem; flex: none; place-items: center; font-size: 1.35rem; line-height: 1; }
+    .sidebar-footer { margin-top: auto; padding: 14px; border: 1px solid var(--line); border-radius: 14px; color: var(--muted); font-size: 0.875rem; }
+    .sidebar-footer a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+    .main-shell { margin-inline-start: var(--sidebar); }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      display: flex;
+      min-height: 66px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 28px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+    }
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .mobile-brand, .bottom-nav { display: none; }
+    .content { width: min(100%, 1180px); margin-inline: auto; padding: 28px; }
+    .page-head { display: grid; gap: 8px; margin-block-end: 20px; }
+    .muted { color: var(--muted); }
+    .card { min-width: 0; padding: 22px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+    .card + .card { margin-top: 16px; }
+    .pill, .button {
+      display: inline-flex;
+      min-height: 44px;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 15px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--soft);
+      color: var(--text);
+      font-weight: 700;
+    }
+    .pill { border-radius: 999px; font-size: 0.875rem; white-space: nowrap; }
+    .button.primary { border-color: transparent; background: var(--primary); color: var(--button-text); }
+    .button:disabled { border-color: var(--line); background: var(--soft); color: var(--muted); }
+    .button:not(:disabled):hover, button.pill:hover { filter: brightness(1.12); }
+    .status { gap: 7px; color: var(--muted); }
+    .status::before { width: 7px; height: 7px; border-radius: 50%; background: currentColor; content: ""; }
+    .status.connected { color: var(--primary); }
+    .connect-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+    .connect-copy, .card-head, .stack { display: grid; gap: 8px; }
+    .connect-copy p, .card-head p, .help { color: var(--muted); font-size: 0.875rem; }
+    .connect-card .button { flex: 0 0 auto; }
+    .control-grid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 16px; }
+    .control-grid .card { margin: 0; }
+    .lamp-card { display: flex; flex-direction: column; }
+    .lamp-stage {
+      display: grid;
+      min-height: 285px;
+      flex: 1;
+      place-items: center;
+      margin: 16px 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: radial-gradient(ellipse at 50% 37%, #292339, #141418 72%);
+    }
+    .lamp { display: grid; justify-items: center; }
+    .lamp-light {
+      width: 108px;
+      height: 108px;
+      border: 14px solid var(--lamp);
+      border-radius: 50%;
+      background: #191820;
+      box-shadow: inset 0 0 22px var(--lamp), 0 0 34px var(--lamp);
+      opacity: var(--glow);
+    }
+    .lamp-handle { width: 29px; height: 91px; margin-top: -4px; border: 1px solid #fefeff; border-radius: 7px 7px 12px 12px; background: linear-gradient(90deg, #aaa8b8, #f1eefb 48%, #c8c5d4); }
+    .lamp[data-animation="pulse"] .lamp-light { animation: pulse var(--cycle) ease-in-out infinite; }
+    .lamp[data-animation="rotation"] .lamp-light { border-right-color: #fff5; animation: rotate var(--cycle) linear infinite; }
+    @keyframes pulse { 50% { opacity: calc(var(--glow) * 0.35); } }
+    @keyframes rotate { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .lamp-light { animation: none !important; } }
+    .lamp-caption { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.875rem; color: var(--muted); }
+    .color-code { font-family: ui-monospace, Consolas, monospace; color: var(--text); }
+    .fields { display: grid; gap: 17px; margin-top: 18px; }
+    fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+    legend, label { font-weight: 700; }
+    .field-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    output { color: var(--muted); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+    .colors { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+    .swatch, .color-picker { display: grid; width: 44px; height: 44px; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
+    .swatch::before { width: 22px; height: 22px; border: 1px solid #fff5; border-radius: 50%; background: var(--swatch); content: ""; }
+    .swatch[aria-pressed="true"] { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+    .color-picker { cursor: pointer; }
+    input[type="range"] { width: 100%; height: 26px; margin: 2px 0 0; accent-color: var(--primary); }
+    .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 7px; }
+    .modes label { position: relative; cursor: pointer; }
+    .modes input { position: absolute; opacity: 0; }
+    .modes span { display: grid; min-height: 44px; place-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); font-size: 0.875rem; }
+    .modes input:checked + span { border-color: var(--primary); background: var(--accent-soft); color: var(--primary); }
+    .modes input:focus-visible + span { outline: 3px solid var(--primary); outline-offset: 2px; }
+    .note { margin-top: 16px; padding: 9px 12px; border-radius: 10px; background: var(--soft); color: var(--muted); font-size: 0.875rem; }
+    .rows { display: grid; margin: 12px 0 0; }
+    .rows div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .rows div:last-child { border: 0; }
+    dd { margin: 0; text-align: end; color: var(--muted); }
+    .ticket-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .ticket-grid label { display: grid; gap: 6px; }
+    .ticket-grid input { min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    @media (max-width: 1050px) { .control-grid { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 800px) {
+      .sidebar, .desktop-title, .top-actions .status { display: none; }
+      .main-shell { margin: 0; }
+      .topbar { min-height: 62px; padding: 8px 16px; }
+      .mobile-brand { display: flex; padding: 0; }
+      .content { padding: 20px 14px calc(88px + env(safe-area-inset-bottom)); }
+      .bottom-nav { position: fixed; inset: auto 0 0; z-index: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
+      .bottom-nav .nav-link { flex-direction: column; justify-content: center; gap: 4px; margin: 0; padding: 6px 4px; font-size: 0.875rem; }
+    }
+    @media (max-width: 560px) {
+      .content { padding-top: 16px; }
+      .page-head { margin-bottom: 14px; }
+      .card { padding: 16px; }
+      .control-grid { grid-template-columns: 1fr; gap: 12px; }
+      .connect-card { flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+      .connect-card .button { width: 100%; }
+      .lamp-stage { min-height: 166px; margin-block: 12px 8px; }
+      .lamp-light { width: 78px; height: 78px; border-width: 10px; }
+      .lamp-handle { width: 22px; height: 64px; }
+      .ticket-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <a class="button primary skip" href="#main">跳至主要內容</a>
+  <aside class="sidebar">
+    <a class="brand" href="#lights">
+      <span class="brand-mark" aria-hidden="true">i-dle*</span>
+      <span class="brand-copy"><strong>應援棒控制</strong><small>Light Stick VER.3</small></span>
+    </a>
+    <nav aria-label="主要導覽">
+      <span class="nav-group">應援棒</span>
+      <a class="nav-link" href="#lights" data-route="lights" aria-current="page"><span class="icon" aria-hidden="true">✦</span>燈光控制</a>
+      <a class="nav-link" href="#tickets" data-route="tickets"><span class="icon" aria-hidden="true">▣</span>票券登錄</a>
+      <a class="nav-link" href="#device" data-route="device"><span class="icon" aria-hidden="true">⚙</span>裝置設定</a>
+    </nav>
+    <div class="sidebar-footer"><span>i-dle LIGHT STICK VER.3</span><br><a href="https://apps.apple.com/tw/app/i-dle-light-stick-ver-3/id6758757126" target="_blank" rel="noopener noreferrer">官方 App 說明</a></div>
+  </aside>
+  <div class="main-shell">
+    <header class="topbar">
+      <strong class="desktop-title">應援棒控制</strong>
+      <a href="#lights" class="brand mobile-brand"><span class="brand-mark" aria-hidden="true">i-dle*</span><span class="brand-copy"><strong>應援棒控制</strong><small>Light Stick VER.3</small></span></a>
+      <div class="top-actions">
+        <span id="connection-status" class="pill status" role="status">未連線</span>
+        <button class="pill" type="button" id="theme" aria-label="切換淺色主題" aria-pressed="false">☀ 淺色</button>
+      </div>
+    </header>
+    <main class="content" id="main" tabindex="-1">
+      <section id="lights" aria-labelledby="lights-title">
+        <div class="page-head">
+          <h1 id="lights-title">燈光控制</h1>
+          <p class="muted">預覽顏色、亮度與燈效。</p>
+        </div>
+        <div class="card connect-card">
+          <div class="connect-copy"><h2>第三代應援棒</h2><p id="connect-help" role="status">長按上方按鈕約 3 秒，等藍燈閃爍後搜尋。</p></div>
+          <button type="button" id="connect" class="button primary" aria-describedby="connect-help">搜尋應援棒</button>
+        </div>
+        <div class="control-grid">
+          <div class="card lamp-card">
+            <div class="card-head"><h2>燈效預覽</h2></div>
+            <div class="lamp-stage" aria-hidden="true">
+              <div class="lamp" id="lamp" data-animation="steady"><div class="lamp-light"></div><div class="lamp-handle"></div></div>
+            </div>
+            <div class="lamp-caption"><span id="effect-name">常亮</span><span class="color-code" id="color-code">#B78CFF</span></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>燈光設定</h2></div>
+            <div class="fields">
+              <fieldset>
+                <legend>顏色</legend>
+                <div class="colors" id="colors">
+                  <button class="swatch" aria-label="紫色" aria-pressed="true" style="--swatch:#b78cff" data-color="#b78cff" type="button"></button>
+                  <button class="swatch" aria-label="紅色" aria-pressed="false" style="--swatch:#ff5c76" data-color="#ff5c76" type="button"></button>
+                  <button class="swatch" aria-label="白色" aria-pressed="false" style="--swatch:#f2f0ff" data-color="#f2f0ff" type="button"></button>
+                  <button class="swatch" aria-label="藍色" aria-pressed="false" style="--swatch:#63a4ff" data-color="#63a4ff" type="button"></button>
+                  <button class="swatch" aria-label="綠色" aria-pressed="false" style="--swatch:#48df8d" data-color="#48df8d" type="button"></button>
+                  <input class="color-picker" id="color" type="color" value="#b78cff" aria-label="自訂顏色">
+                </div>
+              </fieldset>
+              <div>
+                <div class="field-label"><label for="brightness">亮度</label><output for="brightness" id="brightness-value">80%</output></div>
+                <input id="brightness" type="range" min="0" max="100" value="80">
+              </div>
+              <div>
+                <div class="field-label"><label for="speed">速度</label><output for="speed" id="speed-value">中</output></div>
+                <input id="speed" type="range" min="1" max="5" value="3" aria-valuetext="中">
+              </div>
+              <fieldset>
+                <legend>燈效模式</legend>
+                <div class="modes" id="effects">
+                  <label><input type="radio" name="effect" value="steady" checked><span>常亮</span></label>
+                  <label><input type="radio" name="effect" value="pulse"><span>呼吸</span></label>
+                  <label><input type="radio" name="effect" value="rotation"><span>旋轉</span></label>
+                </div>
+              </fieldset>
+            </div>
+            <p class="note">這些設定會更新畫面預覽。實體控燈指令待真機確認。</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="tickets" aria-labelledby="tickets-title" hidden>
+        <div class="page-head"><h1 id="tickets-title">票券登錄</h1><p class="muted">為演唱會配對應援棒與座位。</p></div>
+        <div class="card stack">
+          <h2>場次與座位</h2>
+          <div class="ticket-grid">
+            <label>場次<input type="text" placeholder="場次待確認" disabled></label>
+            <label>區域<input type="text" placeholder="座位區域" disabled></label>
+            <label>排與座號<input type="text" placeholder="排與座號" disabled></label>
+          </div>
+          <div class="actions"><button type="button" class="button" disabled>掃描 QR 碼</button><button type="button" class="button" disabled>登錄票券</button></div>
+          <p class="note">官方場次與票券格式待確認。</p>
+        </div>
+      </section>
+
+      <section id="device" aria-labelledby="device-title" hidden>
+        <div class="page-head"><h1 id="device-title">裝置設定</h1><p class="muted">查看目前連線的應援棒及其電量。</p></div>
+        <div class="card">
+          <h2>連線資訊</h2>
+          <dl class="rows">
+            <div><dt>連線狀態</dt><dd id="device-status">未連線</dd></div>
+            <div><dt>裝置名稱</dt><dd id="device-name">—</dd></div>
+            <div><dt>剩餘電量</dt><dd id="device-battery">—</dd></div>
+          </dl>
+          <div class="actions"><button class="button" type="button" id="disconnect" disabled>中斷連線</button><a class="button" href="#lights">前往燈光控制</a></div>
+          <p class="note">Android 請使用 Chrome。iPhone 測試藍牙時可用 Bluefy 開啟網頁。</p>
+        </div>
+      </section>
+    </main>
+  </div>
+  <nav class="bottom-nav" aria-label="手機主要導覽">
+    <a class="nav-link" href="#lights" data-route="lights" aria-current="page"><span class="icon" aria-hidden="true">✦</span>燈光</a>
+    <a class="nav-link" href="#tickets" data-route="tickets"><span class="icon" aria-hidden="true">▣</span>票券</a>
+    <a class="nav-link" href="#device" data-route="device"><span class="icon" aria-hidden="true">⚙</span>設定</a>
+  </nav>
+
+  <script>
+    const get = id => document.getElementById(id);
+    const root = document.documentElement;
+    const routeNames = ['lights', 'tickets', 'device'];
+    const routeLinks = document.querySelectorAll('[data-route]');
+    const connectionHint = '長按上方按鈕約 3 秒，等藍燈閃爍後搜尋。';
+    const colorInput = get('color');
+    const colorButtons = get('colors').querySelectorAll('[data-color]');
+    let activeDevice = null;
+
+    function showRoute(moveFocus = false) {
+      const hash = location.hash.slice(1);
+      if (hash === 'main') return;
+      const selected = routeNames.includes(hash) ? hash : 'lights';
+      for (const name of routeNames) get(name).hidden = name !== selected;
+      for (const link of routeLinks) {
+        if (link.dataset.route === selected) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      }
+      if (moveFocus) {
+        get('main').focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+      }
+    }
+
+    function setTheme(theme) {
+      const isLight = theme === 'light';
+      root.dataset.theme = isLight ? 'light' : 'dark';
+      get('theme').textContent = isLight ? '☾ 深色' : '☀ 淺色';
+      get('theme').setAttribute('aria-pressed', String(isLight));
+      get('theme').setAttribute('aria-label', isLight ? '切換深色主題' : '切換淺色主題');
+      document.querySelector('meta[name="theme-color"]').content = isLight ? '#faf8fc' : '#121212';
+    }
+
+    function setColor(color) {
+      root.style.setProperty('--lamp', color);
+      colorInput.value = color;
+      get('color-code').textContent = color.toUpperCase();
+      for (const button of colorButtons) button.setAttribute('aria-pressed', String(button.dataset.color === color));
+    }
+
+    function updatePreview() {
+      const brightness = Number(get('brightness').value);
+      const speed = Number(get('speed').value);
+      const effect = get('effects').querySelector('input:checked');
+      const speedLabel = ['很慢', '慢', '中', '快', '很快'][speed - 1];
+      root.style.setProperty('--glow', brightness / 100);
+      root.style.setProperty('--cycle', `${3.4 - speed * 0.54}s`);
+      get('brightness-value').textContent = `${brightness}%`;
+      get('speed-value').textContent = speedLabel;
+      get('speed').setAttribute('aria-valuetext', speedLabel);
+      get('lamp').dataset.animation = effect.value;
+      get('effect-name').textContent = effect.nextElementSibling.textContent;
+    }
+
+    function showConnection(device = null) {
+      const isConnected = Boolean(device);
+      const statusText = isConnected ? '已連線' : '未連線';
+      get('connection-status').textContent = statusText;
+      get('connection-status').classList.toggle('connected', isConnected);
+      get('device-status').textContent = statusText;
+      get('device-name').textContent = device ? device.name || '未命名藍牙裝置' : '—';
+      get('device-battery').textContent = isConnected ? '讀取中' : '—';
+      get('connect').textContent = isConnected ? '已連線' : '搜尋應援棒';
+      get('connect').disabled = isConnected;
+      get('disconnect').disabled = !isConnected;
+    }
+
+    function handleDisconnect() {
+      activeDevice = null;
+      get('connect-help').textContent = `連線已中斷。${connectionHint}`;
+      showConnection();
+    }
+
+    async function connect() {
+      const info = get('connect-help');
+      if (!window.isSecureContext || typeof navigator.bluetooth?.requestDevice !== 'function') {
+        info.textContent = '這個瀏覽環境無法使用藍牙。請以 Android Chrome 或 iPhone Bluefy 開啟 HTTPS 網頁。';
+        return;
+      }
+
+      const button = get('connect');
+      button.disabled = true;
+      info.textContent = '請在裝置清單中選取你的應援棒。';
+      let device;
+      try {
+        device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [0x180f] });
+        if (!device.gatt) throw new Error('GATT unavailable');
+        activeDevice = device;
+        const server = await device.gatt.connect();
+        device.addEventListener('gattserverdisconnected', handleDisconnect, { once: true });
+        showConnection(device);
+        info.textContent = `已連線至 ${device.name || '選取的藍牙裝置'}。`;
+
+        let batteryText = '此連線未提供標準電量服務';
+        try {
+          const batteryService = await server.getPrimaryService(0x180f);
+          const battery = await batteryService.getCharacteristic(0x2a19);
+          const value = (await battery.readValue()).getUint8(0);
+          if (value <= 100) batteryText = `${value}%`;
+        } catch {
+          // A proprietary battery profile requires the confirmed device protocol.
+        }
+        if (activeDevice === device) get('device-battery').textContent = batteryText;
+      } catch {
+        activeDevice = null;
+        showConnection();
+        info.textContent = device ? '連線失敗，請重新讓應援棒進入配對模式。' : '尚未選取裝置，可再搜尋一次。';
+      }
+    }
+
+    try { setTheme(localStorage.getItem('lightstick-theme')); } catch { setTheme('dark'); }
+    get('theme').addEventListener('click', () => {
+      setTheme(root.dataset.theme === 'light' ? 'dark' : 'light');
+      try { localStorage.setItem('lightstick-theme', root.dataset.theme); } catch { /* Theme still applies to this page. */ }
+    });
+    window.addEventListener('hashchange', () => showRoute(true));
+    for (const button of colorButtons) button.addEventListener('click', () => setColor(button.dataset.color));
+    colorInput.addEventListener('input', () => setColor(colorInput.value));
+    for (const id of ['brightness', 'speed', 'effects']) get(id).addEventListener('input', updatePreview);
+    get('connect').addEventListener('click', connect);
+    get('disconnect').addEventListener('click', () => activeDevice?.gatt.disconnect());
+    showRoute();
+    updatePreview();
+  </script>
+</body>
+</html>
