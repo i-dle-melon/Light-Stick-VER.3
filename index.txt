@@ -140,6 +140,13 @@
     .connect-copy, .card-head { display: grid; gap: 8px; }
     .connect-copy p, .card-head p, .help { color: var(--muted); font-size: 0.875rem; }
     .connect-card .button { flex: 0 0 auto; }
+    .safari-guide { margin-block-end: 16px; border-inline-start: 4px solid var(--primary); background: var(--accent-soft); }
+    .safari-guide summary { min-height: 32px; padding-block: 4px; cursor: pointer; font-weight: 700; }
+    .safari-guide summary::marker, .safari-guide a { color: var(--primary); }
+    .safari-guide a { text-decoration: underline; text-underline-offset: 3px; }
+    .safari-guide p { margin-block: 8px 0; }
+    .safari-guide ol { margin-block: 8px 0; padding-inline-start: 22px; }
+    .safari-guide li + li { margin-block-start: 6px; }
     .control-grid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 16px; }
     .control-grid .card { margin: 0; }
     .lamp-card { display: flex; flex-direction: column; }
@@ -250,6 +257,15 @@
           <div class="connect-copy"><h2>第三代應援棒</h2><p id="connect-help" role="status">長按上方按鈕約 3 秒，等藍燈閃爍後搜尋。</p></div>
           <button type="button" id="connect" class="button primary" aria-describedby="connect-help">搜尋應援棒</button>
         </div>
+        <details class="card safari-guide" id="safari-guide" hidden>
+          <summary>Safari 藍牙設定｜只允許這個網站</summary>
+          <ol>
+            <li>安裝 beacio 並允許藍牙。<a href="https://apps.apple.com/tw/app/beacio/id6761301368">前往 App Store</a></li>
+            <li>用 Safari 分頁開啟本頁。點網址列的「頁面選單」，在「管理延伸功能」啟用 beacio，再點選 beacio。</li>
+            <li>選「允許一天」或「一律允許此網站」，再回來按「搜尋應援棒」。</li>
+          </ol>
+          <p class="help">如果已允許所有網站，到「設定 → App → Safari → 延伸功能 → beacio」把「其他網站」改成「詢問」，再回到本頁授權。</p>
+        </details>
         <div class="control-grid">
           <div class="card lamp-card">
             <div class="card-head"><h2>燈效預覽</h2></div>
@@ -304,7 +320,7 @@
             <div><dt>剩餘電量</dt><dd id="device-battery">—</dd></div>
           </dl>
           <div class="actions"><button class="button" type="button" id="disconnect" disabled>中斷連線</button><a class="button" href="#lights">前往燈光控制</a></div>
-          <p class="note">Android 請使用 Chrome。iPhone 測試藍牙時可用 Bluefy 開啟網頁。</p>
+          <p class="note">Android 請使用 Chrome。iPhone 可在 Safari 啟用 beacio，或用 Bluefy 開啟網頁。</p>
         </div>
       </section>
     </main>
@@ -322,6 +338,12 @@
     const connectionHint = '長按上方按鈕約 3 秒，等藍燈閃爍後搜尋。';
     const colorInput = get('color');
     const colorButtons = get('colors').querySelectorAll('[data-color]');
+    const safariGuide = get('safari-guide');
+    const userAgent = navigator.userAgent;
+    const isAppleMobile = /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && navigator.maxTouchPoints > 1);
+    const isMobileSafari = isAppleMobile && (navigator.standalone === true || (
+      /Version\/[\d.]+.*Safari\//.test(userAgent) && !/(CriOS|FxiOS|EdgiOS|OPiOS|GSA|DuckDuckGo)\//.test(userAgent)
+    ));
     let activeDevice = null;
 
     function showRoute(moveFocus = false) {
@@ -390,8 +412,17 @@
 
     async function connect() {
       const info = get('connect-help');
-      if (!window.isSecureContext || typeof navigator.bluetooth?.requestDevice !== 'function') {
-        info.textContent = '這個瀏覽環境無法使用藍牙。請以 Android Chrome 或 iPhone Bluefy 開啟 HTTPS 網頁。';
+      if (!window.isSecureContext) {
+        info.textContent = '請以 HTTPS 網址開啟這個網頁，再搜尋應援棒。';
+        return;
+      }
+      if (typeof navigator.bluetooth?.requestDevice !== 'function') {
+        if (isMobileSafari) {
+          safariGuide.open = true;
+          info.textContent = 'Safari 目前無法使用網頁藍牙。請依下方步驟為這個網站啟用 beacio。';
+        } else {
+          info.textContent = '這個瀏覽器未提供網頁藍牙。請使用 Android Chrome 或 iPhone Bluefy。';
+        }
         return;
       }
 
@@ -418,9 +449,14 @@
           // A proprietary battery profile requires the confirmed device protocol.
         }
         if (activeDevice === device) get('device-battery').textContent = batteryText;
-      } catch {
+      } catch (error) {
         activeDevice = null;
         showConnection();
+        if (isMobileSafari && error?.name === 'NotAllowedError') {
+          safariGuide.open = true;
+          info.textContent = '藍牙權限尚未允許。請檢查 beacio 的藍牙與目前網站權限。';
+          return;
+        }
         info.textContent = device ? '連線失敗，請重新讓應援棒進入配對模式。' : '尚未選取裝置，可再搜尋一次。';
       }
     }
@@ -436,6 +472,8 @@
     for (const id of ['brightness', 'speed', 'effects']) get(id).addEventListener('input', updatePreview);
     get('connect').addEventListener('click', connect);
     get('disconnect').addEventListener('click', () => activeDevice?.gatt.disconnect());
+    safariGuide.hidden = !isMobileSafari;
+    safariGuide.open = isMobileSafari && typeof navigator.bluetooth?.requestDevice !== 'function';
     showRoute();
     updatePreview();
   </script>
