@@ -208,6 +208,19 @@
     }
     .lamp[data-animation="pulse"] :is(.lamp-petal, .lamp-head, .lamp-handle)::after { animation: pulse var(--cycle) linear infinite; }
     .lamp[data-animation="rotation"] .lamp-petal::after { animation: rotate-light var(--cycle) linear infinite; animation-delay: calc(var(--cycle) * var(--delay)); }
+    .lamp[data-animation="flow"] :is(.lamp-petal, .lamp-head)::after { animation: flow-breath var(--cycle) linear infinite; }
+    .lamp:is([data-animation="flow"], [data-animation="rotation"]) .lamp-handle::after {
+      background: repeating-linear-gradient(to bottom, var(--lamp), color-mix(in srgb, var(--lamp) 18%, transparent) 25%, var(--lamp) 50%);
+      background-size: 100% 200%;
+      animation: concert-handle var(--cycle) linear infinite;
+    }
+    .lamp[data-animation="burst"] { --burst-cycle: max(1.4s, calc(var(--cycle) * 1.35)); }
+    .lamp[data-animation="burst"] :is(.lamp-petal, .lamp-head)::after { animation: burst-head var(--burst-cycle) linear infinite; }
+    .lamp[data-animation="burst"] .lamp-handle::after {
+      background: linear-gradient(to bottom, transparent 34%, var(--lamp) 50%, transparent 67%);
+      background-size: 100% 240%;
+      animation: burst-handle var(--burst-cycle) linear infinite;
+    }
     @property --concert-hue {
       syntax: "<angle>";
       inherits: true;
@@ -230,6 +243,13 @@
     }
     @keyframes pulse { 50% { opacity: 0; } }
     @keyframes rotate-light { 20%, 80% { opacity: calc(var(--glow) * 0.25); } }
+    @keyframes flow-breath { 50% { opacity: calc(var(--glow) * .2); } }
+    @keyframes burst-head { 0%, 45%, 90%, 100% { opacity: 0; } 46%, 54% { opacity: var(--glow); } }
+    @keyframes burst-handle {
+      from { background-position: center 10%; opacity: var(--glow); }
+      46% { background-position: center 84%; opacity: var(--glow); }
+      72%, to { background-position: center 84%; opacity: 0; }
+    }
     @keyframes concert-spectrum { to { --concert-hue: -360deg; } }
     @keyframes concert-handle { to { background-position: 0 100%; } }
     @media (prefers-reduced-motion: reduce) { .lamp, :is(.lamp-petal, .lamp-head, .lamp-handle)::after { animation: none !important; } }
@@ -351,11 +371,11 @@
             <div class="lamp-stage" aria-hidden="true">
               <div class="lamp" id="lamp" data-animation="steady">
                 <div class="lamp-head">
-                  <span class="lamp-petal" style="--angle:-90deg;--delay:0;--concert-color:#b5f79b;--petal-hue:104deg"></span>
-                  <span class="lamp-petal" style="--angle:-30deg;--delay:-0.8;--concert-color:#ffdc9e;--petal-hue:47deg"></span>
-                  <span class="lamp-petal" style="--angle:30deg;--delay:-0.6;--concert-color:#f39bdc;--petal-hue:316deg"></span>
-                  <span class="lamp-petal" style="--angle:90deg;--delay:-0.4;--concert-color:#b18bff;--petal-hue:268deg"></span>
-                  <span class="lamp-petal" style="--angle:150deg;--delay:-0.2;--concert-color:#82a2ff;--petal-hue:224deg"></span>
+                  <span class="lamp-petal" style="--angle:-90deg;--delay:0;--petal-hue:104deg"></span>
+                  <span class="lamp-petal" style="--angle:-30deg;--delay:-0.8;--petal-hue:47deg"></span>
+                  <span class="lamp-petal" style="--angle:30deg;--delay:-0.6;--petal-hue:316deg"></span>
+                  <span class="lamp-petal" style="--angle:90deg;--delay:-0.4;--petal-hue:268deg"></span>
+                  <span class="lamp-petal" style="--angle:150deg;--delay:-0.2;--petal-hue:224deg"></span>
                 </div>
                 <div class="lamp-handle"></div>
               </div>
@@ -397,10 +417,12 @@
                 <div class="modes" id="effects">
                   <label><input type="radio" name="effect" value="steady" checked><span>常亮</span></label>
                   <label><input type="radio" name="effect" value="pulse"><span>呼吸</span></label>
+                  <label><input type="radio" name="effect" value="flow"><span>呼吸流光</span></label>
+                  <label><input type="radio" name="effect" value="burst"><span>煙花綻放</span></label>
                   <label><input type="radio" name="effect" value="rotation"><span>旋轉</span></label>
                   <label><input type="radio" name="effect" value="concert"><span>演唱會彩色</span></label>
                 </div>
-                <p class="help">旋轉和演唱會彩色目前為模擬燈效。</p>
+                <p class="help">實體燈效可控制燈頭整體與握柄四段。演唱會五瓣分色可在預覽觀看。</p>
               </fieldset>
             </div>
             <p class="note" id="light-status" role="status">連線後，燈效會同步到實體手燈。動態燈效在網頁顯示時播放。</p>
@@ -450,9 +472,11 @@
     const lightStatusHint = lightStatus.textContent;
     const lightStickName = 'i-dle OFFICIAL LIGHT STICK V3';
     const lightControlUuid = '00000000-0000-1000-8000-00805f9b34fb';
-    const pixelCount = 21;
-    const concertPalette = [...document.querySelectorAll('.lamp-petal')].map(petal => hexToRgb(petal.style.getPropertyValue('--concert-color').trim()));
-    const effectNames = { steady: '常亮', pulse: '呼吸', rotation: '旋轉', concert: '演唱會彩色' };
+    const packetPixelCount = 21;
+    const handlePixelCount = 4;
+    const concertHeadColors = ['#69e4e0', '#82a2ff', '#b18bff', '#f39bdc', '#ffdc9e', '#b5f79b'].map(hexToRgb);
+    const concertHandleColors = ['#51e8f2', '#79a9ff', '#cb65ee', '#a682ff'].map(hexToRgb);
+    const effectNames = { steady: '常亮', pulse: '呼吸', flow: '呼吸流光', burst: '煙花綻放', rotation: '旋轉', concert: '演唱會彩色' };
     const colorPacketKey = Uint8Array.of(33, 116, 81, 100, 115, 161, 245, 53, 16, 4, 161, 62, 107, 113, 106, 185);
     let colorPacketKeyPromise;
     const userAgent = navigator.userAgent;
@@ -685,40 +709,66 @@
       return color.slice(1).match(/../g).map(channel => parseInt(channel, 16));
     }
 
-    function encodePixelEffect(effect, phase) {
-      const frame = new Uint8Array(2 + pixelCount * 4 + 2);
+    function scaleRgb(rgb, intensity) {
+      return rgb.map(channel => Math.ceil(channel * intensity));
+    }
+
+    function paletteColor(palette, phase, intensity) {
+      const position = ((phase % 1 + 1) % 1) * palette.length;
+      const index = Math.floor(position);
+      const fraction = position - index;
+      const next = palette[(index + 1) % palette.length];
+      return palette[index].map((channel, component) => Math.round((channel + (next[component] - channel) * fraction) * intensity));
+    }
+
+    function encodeHandle(colors) {
+      // Keep the established packet size. The recording verified slots 1–4, from the base up.
+      const frame = new Uint8Array(2 + packetPixelCount * 4 + 2);
       frame.set([0x82, 0x02]);
       frame[frame.length - 1] = 0xff;
-      for (let index = 0; index < pixelCount; index++) {
-        const position = (index / pixelCount + phase) % 1;
-        const offset = 2 + index * 4;
-        if (effect.mode === 'rotation') {
-          const distance = Math.min(position, 1 - position);
-          const intensity = 0.18 + 0.82 * Math.max(0, 1 - distance * 4);
-          effect.rgb.forEach((channel, component) => { frame[offset + component] = Math.round(channel * intensity); });
-        } else {
-          const palettePosition = position * concertPalette.length;
-          const first = Math.floor(palettePosition);
-          const fraction = palettePosition - first;
-          const nextColor = concertPalette[(first + 1) % concertPalette.length];
-          concertPalette[first].forEach((channel, component) => {
-            frame[offset + component] = Math.round((channel + (nextColor[component] - channel) * fraction) * effect.brightness / 100);
-          });
-        }
-      }
+      colors.forEach((rgb, index) => frame.set(rgb, 2 + index * 4));
       return frame;
     }
 
     function makePhysicalFrame(effect) {
-      if (effect.mode === 'steady' || effect.brightness === 0) return encodeSolidColor(effect.rgb);
-      const duration = effect.mode === 'concert' ? effect.cycleMs * 4 : effect.cycleMs;
-      const phase = ((performance.now() - effect.startedAt) % duration) / duration;
-      if (effect.mode === 'pulse') {
-        // Match the app's linear fade from the selected brightness to off and back.
-        const intensity = Math.abs(1 - 2 * phase);
-        return encodeSolidColor(effect.rgb.map(channel => Math.ceil(channel * intensity)));
+      const { mode, rgb, brightness, cycleMs, startedAt } = effect;
+      if (mode === 'steady' || brightness === 0) return { head: rgb };
+
+      const duration = mode === 'burst' ? Math.max(1400, cycleMs * 1.35) : cycleMs;
+      const phase = ((performance.now() - startedAt) % duration) / duration;
+      const breath = Math.abs(1 - 2 * phase);
+      if (mode === 'pulse') return { head: scaleRgb(rgb, breath) };
+
+      const positions = Array.from({ length: handlePixelCount }, (_, index) => index);
+      if (mode === 'concert') {
+        const level = brightness / 100;
+        const headPhase = Math.floor(phase * 12) / 12;
+        const head = paletteColor(concertHeadColors, headPhase, level);
+        const handle = encodeHandle(positions.map(index => paletteColor(concertHandleColors, index / handlePixelCount - phase, level)));
+        return { head, handle };
       }
-      return encodePixelEffect(effect, phase);
+
+      if (mode === 'burst') {
+        const riseEnd = .46;
+        const flash = phase < riseEnd ? 0 : Math.min(1, Math.max(0, (.90 - phase) / .36));
+        const height = Math.min(handlePixelCount - 1, phase / riseEnd * handlePixelCount);
+        const trail = phase < riseEnd ? 1 : Math.max(0, (.72 - phase) / (.72 - riseEnd));
+        const handle = encodeHandle(positions.map(index => scaleRgb(rgb, trail * Math.max(0, 1 - Math.abs(index - height) / 1.4))));
+        return { head: scaleRgb(rgb, flash), handle };
+      }
+
+      const handle = encodeHandle(positions.map(index => {
+        const distance = Math.abs(index / handlePixelCount - phase);
+        const intensity = .14 + .86 * Math.max(0, 1 - Math.min(distance, 1 - distance) * 3);
+        return scaleRgb(rgb, intensity);
+      }));
+      return { head: mode === 'flow' ? scaleRgb(rgb, .2 + .8 * breath) : rgb, handle };
+    }
+
+    function writeLightPacket(characteristic, packet) {
+      return typeof characteristic.writeValueWithResponse === 'function'
+        ? characteristic.writeValueWithResponse(packet)
+        : characteristic.writeValue(packet);
     }
 
     function queuePhysicalEffect(mode, color, brightness, cycleMs) {
@@ -746,15 +796,19 @@
 
       connection.sendingEffect = true;
       try {
-        const packet = await makePhysicalFrame(effect);
-        if (activeConnection !== connection || document.hidden || connection.effect !== effect) return;
+        const { head, handle } = makePhysicalFrame(effect);
         const characteristic = connection.lightControl;
-        if (typeof characteristic.writeValueWithResponse === 'function') {
-          await characteristic.writeValueWithResponse(packet);
-        } else {
-          await characteristic.writeValue(packet);
+        const headKey = head.join(',');
+        const isCurrent = () => activeConnection === connection && !document.hidden && connection.effect === effect;
+        if (!handle || connection.headKey !== headKey) {
+          const packet = await encodeSolidColor(head);
+          if (!isCurrent()) return;
+          await writeLightPacket(characteristic, packet);
+          connection.headKey = headKey;
         }
-        if (activeConnection !== connection || connection.effect !== effect) return;
+        // The full-color write also sets the handle, so apply the calibrated zones after it.
+        if (handle && isCurrent()) await writeLightPacket(characteristic, handle);
+        if (!isCurrent()) return;
         effect.written = true;
         const label = effectNames[effect.mode];
         if (connection.reportedEffect !== effect.mode) addTestStep(`實體${label}指令已獲 GATT 寫入回應。`);
