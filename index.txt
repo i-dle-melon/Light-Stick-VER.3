@@ -412,6 +412,9 @@
       /Version\/[\d.]+.*Safari\//.test(userAgent) && !/(CriOS|FxiOS|EdgiOS|OPiOS|GSA|DuckDuckGo)\//.test(userAgent)
     ));
     let activeConnection = null;
+    let lastDevice = null;
+    let connectionPending = false;
+    let automaticReconnectAvailable = false;
 
     function showRoute(moveFocus = false) {
       const hash = location.hash.slice(1);
@@ -470,7 +473,7 @@
       get('device-status').textContent = statusText;
       get('device-name').textContent = device ? device.name || '未命名藍牙裝置' : '—';
       get('device-battery').textContent = isConnected ? '讀取中' : '—';
-      get('connect').textContent = isConnected ? '已連線' : '搜尋應援棒';
+      get('connect').textContent = isConnected ? '已連線' : lastDevice ? '重新連線' : '搜尋應援棒';
       get('connect').disabled = isConnected;
       get('disconnect').disabled = !isConnected;
     }
@@ -507,10 +510,23 @@
     }
 
     function handleDisconnect() {
+      const connection = activeConnection;
+      if (!connection || connection.device.gatt.connected) return;
+      connection.device.removeEventListener('gattserverdisconnected', handleDisconnect);
       activeConnection = null;
       addTestStep('藍牙已中斷連線。');
-      get('connect-help').textContent = `連線已中斷。${connectionHint}`;
+      get('connect-help').textContent = lastDevice ? '連線已中斷，可按「重新連線」。' : `連線已手動中斷。${connectionHint}`;
       showConnection();
+      void reconnect(true);
+    }
+
+    function disconnect() {
+      const connection = activeConnection;
+      if (!connection) return;
+      lastDevice = null;
+      automaticReconnectAvailable = false;
+      connection.device.gatt.disconnect();
+      handleDisconnect();
     }
 
     async function readBattery(connection, server) {
@@ -531,7 +547,53 @@
       if (activeConnection === connection) get('device-battery').textContent = message;
     }
 
+    async function connectGatt(device, reconnecting = false) {
+      if (!device.gatt) throw new Error('GATT unavailable');
+      const server = await device.gatt.connect();
+      const connection = { device };
+      activeConnection = connection;
+      lastDevice = device;
+      device.addEventListener('gattserverdisconnected', handleDisconnect);
+      showConnection(device);
+      addTestStep(reconnecting ? 'GATT 藍牙重新連線成功。' : 'GATT 藍牙連線成功。');
+      get('connect-help').textContent = `${reconnecting ? '已重新連線至' : '已連線至'} ${device.name || '選取的藍牙裝置'}。`;
+      void readBattery(connection, server);
+    }
+
+    async function reconnect(automatic = false) {
+      if (!lastDevice || activeConnection || connectionPending || document.hidden) return;
+      if (automatic && !automaticReconnectAvailable) return;
+
+      automaticReconnectAvailable = !automatic;
+      connectionPending = true;
+      get('connect').disabled = true;
+      get('connect').textContent = '重新連線中';
+      get('connect-help').textContent = '正在重新連線同一支應援棒。';
+      addTestStep(automatic ? '自動嘗試重新連線。' : '正在嘗試手動重新連線。');
+      try {
+        await connectGatt(lastDevice, true);
+      } catch (error) {
+        lastDevice = null;
+        showConnection();
+        get('connect-help').textContent = '重新連線失敗。請讓應援棒進入配對模式，再按「搜尋應援棒」。';
+        addTestStep('GATT 藍牙重新連線失敗。', error);
+      } finally {
+        connectionPending = false;
+      }
+    }
+
+    function checkConnectionOnReturn() {
+      if (document.hidden || connectionPending || !lastDevice || lastDevice.gatt.connected) return;
+      if (activeConnection) handleDisconnect();
+      else void reconnect(true);
+    }
+
     async function connect() {
+      if (connectionPending || activeConnection) return;
+      if (lastDevice) {
+        await reconnect();
+        return;
+      }
       const info = get('connect-help');
       startTestReport();
       if (!window.isSecureContext) {
@@ -549,6 +611,8 @@
       }
 
       const button = get('connect');
+      connectionPending = true;
+      automaticReconnectAvailable = true;
       button.disabled = true;
       info.textContent = '請在裝置清單中選取你的應援棒。';
       addTestStep('正在請求藍牙裝置清單。');
@@ -556,15 +620,7 @@
       try {
         device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [0x180f] });
         addTestStep(`已選取裝置：${device.name || '未命名藍牙裝置'}`);
-        if (!device.gatt) throw new Error('GATT unavailable');
-        const connection = { device };
-        const server = await device.gatt.connect();
-        activeConnection = connection;
-        device.addEventListener('gattserverdisconnected', handleDisconnect, { once: true });
-        showConnection(device);
-        addTestStep('GATT 藍牙連線成功。');
-        info.textContent = `已連線至 ${device.name || '選取的藍牙裝置'}。`;
-        await readBattery(connection, server);
+        await connectGatt(device);
       } catch (error) {
         activeConnection = null;
         showConnection();
@@ -577,6 +633,8 @@
           return;
         }
         info.textContent = device ? '連線失敗，請重新讓應援棒進入配對模式。' : '尚未選取裝置，可再搜尋一次。';
+      } finally {
+        connectionPending = false;
       }
     }
 
@@ -586,11 +644,16 @@
       try { localStorage.setItem('lightstick-theme', root.dataset.theme); } catch { /* Theme still applies to this page. */ }
     });
     window.addEventListener('hashchange', () => showRoute(true));
+    window.addEventListener('pageshow', checkConnectionOnReturn);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) automaticReconnectAvailable = true;
+      else checkConnectionOnReturn();
+    });
     for (const button of colorButtons) button.addEventListener('click', () => setColor(button.dataset.color));
     colorInput.addEventListener('input', () => setColor(colorInput.value));
     for (const id of ['brightness', 'speed', 'effects']) get(id).addEventListener('input', updatePreview);
     get('connect').addEventListener('click', connect);
-    get('disconnect').addEventListener('click', () => activeConnection?.device.gatt.disconnect());
+    get('disconnect').addEventListener('click', disconnect);
     get('copy-report').addEventListener('click', copyTestReport);
     safariGuide.hidden = !isMobileSafari;
     safariGuide.open = isMobileSafari && !canRequestBluetooth();
