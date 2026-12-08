@@ -18,8 +18,8 @@
       --button-text: #061b0c;
       --accent-soft: #152b1a;
       --sidebar: 248px;
-      --lamp: #b78cff;
-      --glow: 0.8;
+      --lamp: #5f00ff;
+      --glow: 1;
       --cycle: 1.8s;
       font-family: "PingFang TC", "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
@@ -327,7 +327,7 @@
                 <div class="lamp-handle"></div>
               </div>
             </div>
-            <div class="lamp-caption"><span id="effect-name">常亮</span><span class="color-code" id="color-code">#B78CFF</span></div>
+            <div class="lamp-caption"><span id="effect-name">常亮</span><span class="color-code" id="color-code">#5F00FF</span></div>
           </div>
           <div class="card">
             <div class="card-head"><h2>燈光設定</h2></div>
@@ -335,17 +335,17 @@
               <fieldset>
                 <legend>顏色</legend>
                 <div class="colors" id="colors">
-                  <button class="swatch" aria-label="紫色" aria-pressed="true" style="--swatch:#b78cff" data-color="#b78cff" type="button"></button>
-                  <button class="swatch" aria-label="紅色" aria-pressed="false" style="--swatch:#ff5c76" data-color="#ff5c76" type="button"></button>
-                  <button class="swatch" aria-label="白色" aria-pressed="false" style="--swatch:#f2f0ff" data-color="#f2f0ff" type="button"></button>
-                  <button class="swatch" aria-label="藍色" aria-pressed="false" style="--swatch:#63a4ff" data-color="#63a4ff" type="button"></button>
-                  <button class="swatch" aria-label="綠色" aria-pressed="false" style="--swatch:#48df8d" data-color="#48df8d" type="button"></button>
-                  <input class="color-picker" id="color" type="color" value="#b78cff" aria-label="自訂顏色">
+                  <button class="swatch" aria-label="紫色" aria-pressed="true" style="--swatch:#5f00ff" data-color="#5f00ff" type="button"></button>
+                  <button class="swatch" aria-label="紅色" aria-pressed="false" style="--swatch:#ff0029" data-color="#ff0029" type="button"></button>
+                  <button class="swatch" aria-label="白色" aria-pressed="false" style="--swatch:#ffffff" data-color="#ffffff" type="button"></button>
+                  <button class="swatch" aria-label="藍色" aria-pressed="false" style="--swatch:#006aff" data-color="#006aff" type="button"></button>
+                  <button class="swatch" aria-label="綠色" aria-pressed="false" style="--swatch:#00ff75" data-color="#00ff75" type="button"></button>
+                  <input class="color-picker" id="color" type="color" value="#5f00ff" aria-label="自訂顏色">
                 </div>
               </fieldset>
               <div>
-                <div class="field-label"><label for="brightness">亮度</label><output for="brightness" id="brightness-value">80%</output></div>
-                <input id="brightness" type="range" min="0" max="100" value="80">
+                <div class="field-label"><label for="brightness">亮度</label><output for="brightness" id="brightness-value">100%</output></div>
+                <input id="brightness" type="range" min="0" max="100" value="100">
               </div>
               <div>
                 <div class="field-label"><label for="speed">速度</label><output for="speed" id="speed-value">中</output></div>
@@ -662,12 +662,17 @@
     }
 
     async function preparePhysicalLight(connection, server) {
-      await readBattery(connection, server);
       if (activeConnection !== connection) return;
       if (connection.device.name !== lightStickName) {
-        lightStatus.textContent = '目前裝置可進行藍牙連線測試。實體控燈支援 i-dle 第三代手燈。';
+        await readBattery(connection, server);
+        if (activeConnection === connection) {
+          lightStatus.textContent = '目前裝置可進行藍牙連線測試。實體控燈支援 i-dle 第三代手燈。';
+        }
         return;
       }
+
+      get('device-battery').textContent = '此網頁暫無法讀取';
+      addTestStep('第三代手燈使用專屬電量回傳，網頁目前無法取得電量。');
       try {
         const service = await server.getPrimaryService(lightControlUuid);
         const characteristic = await service.getCharacteristic(lightControlUuid);
