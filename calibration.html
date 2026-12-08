@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手燈校準擷取</title>
+<style>
+  :root { color-scheme: dark; font: 16px/1.55 system-ui, sans-serif; background: #121212; color: #f5f5f5; }
+  main { max-width: 42rem; margin: auto; padding: 1.25rem; }
+  h1 { margin: 0; font-size: 1.5rem; }
+  p { margin: .7rem 0; }
+  fieldset { margin: 1rem 0; padding: 0; border: 0; }
+  legend { margin-bottom: .5rem; font-weight: 700; }
+  video { display: block; width: 100%; max-height: 52vh; background: #050505; border-radius: .5rem; }
+  .controls { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: .6rem 0; }
+  button, .download { background: #2d2d2d; color: inherit; border: 1px solid #696969; border-radius: .5rem; padding: .65rem .85rem; font: inherit; }
+  #capture, .download { background: #00cd3c; color: #061b0c; border-color: #00cd3c; font-weight: 700; }
+  button:disabled { opacity: .6; }
+  input[type="range"] { width: 100%; height: 2.5rem; margin: 0; accent-color: #00cd3c; }
+  output { font-variant-numeric: tabular-nums; }
+  .muted { color: #c2c2c2; }
+  .download { display: inline-block; text-decoration: none; }
+  #sheet { display: block; width: 100%; height: auto; margin-top: 1rem; }
+</style>
+<main>
+  <h1>手燈校準擷取</h1>
+  <p class="muted">適用第二次校準錄影。影片只在這台手機上處理，會產生一張可上傳的 JPG。</p>
+  <fieldset>
+    <legend>選擇第二次校準影片</legend>
+    <input id="source" type="file" accept="video/*,.mov,.mp4">
+  </fieldset>
+  <section id="editor" hidden>
+    <video id="video" controls muted playsinline preload="metadata"></video>
+    <p id="instructions">拖到藍燈剛轉成整支紫色的第一格，然後按「產生校準圖」。</p>
+    <label for="position">對齊全紫起點</label>
+    <input id="position" type="range" min="0" value="0" step="0.05" aria-describedby="instructions">
+    <div class="controls">
+      <button id="back" type="button">往前 0.1 秒</button>
+      <button id="forward" type="button">往後 0.1 秒</button>
+      <output id="timestamp" for="position">0.00 秒</output>
+    </div>
+    <button id="capture" type="button">產生校準圖</button>
+  </section>
+  <p id="status" role="status" aria-live="polite"></p>
+  <section id="result" hidden>
+    <a id="download" class="download" download="lightstick-calibration.jpg">儲存校準圖</a>
+    <p class="muted">儲存後把 JPG 附到原本的對話。</p>
+    <img id="sheet" alt="手燈依像素順序亮燈的校準截圖">
+  </section>
+</main>
+<script>
+  'use strict';
+
+  // Midpoints of the frames acknowledged during the second calibration run.
+  const offsets = [2.505, 7.06, 10.605, 11.54, 12.47, 13.4, 14.33, 15.26, 16.19, 17.12, 18.06, 18.99,
+    19.92, 20.86, 21.78, 22.69, 23.62, 24.55, 25.48, 26.41, 27.33, 28.26, 29.19];
+  const get = id => document.getElementById(id);
+  const video = get('video');
+  const source = get('source');
+  const seekBar = get('position');
+  const status = get('status');
+  const capture = get('capture');
+  const result = get('result');
+  const controls = [source, seekBar, get('back'), get('forward'), capture];
+  let sourceUrl;
+  let resultUrl;
+
+  function syncTime() {
+    seekBar.value = video.currentTime;
+    get('timestamp').value = video.currentTime.toFixed(2) + ' 秒';
+  }
+
+  function seek(time) {
+    video.pause();
+    video.currentTime = Math.max(0, Math.min(video.duration, time));
+  }
+
+  source.addEventListener('change', () => {
+    const file = source.files?.[0];
+    if (!file) return;
+    get('editor').hidden = true;
+    result.hidden = true;
+    if (sourceUrl) URL.revokeObjectURL(sourceUrl);
+    sourceUrl = URL.createObjectURL(file);
+    status.textContent = '正在讀取影片…';
+    video.src = sourceUrl;
+  });
+  video.addEventListener('loadedmetadata', () => {
+    seekBar.max = video.duration;
+    get('editor').hidden = false;
+    status.textContent = '';
+    syncTime();
+  });
+  video.addEventListener('error', () => {
+    status.textContent = '這台手機的瀏覽器無法播放此影片。若可匯出 MP4，再選擇該檔案。';
+  });
+  video.addEventListener('timeupdate', syncTime);
+  seekBar.addEventListener('input', () => seek(Number(seekBar.value)));
+  get('back').addEventListener('click', () => seek(video.currentTime - .1));
+  get('forward').addEventListener('click', () => seek(video.currentTime + .1));
+
+  function seekFrame(time) {
+    return new Promise((resolve, reject) => {
+      const finish = () => {
+        clearTimeout(timeout);
+        video.removeEventListener('seeked', finish);
+        resolve();
+      };
+      const timeout = setTimeout(() => {
+        video.removeEventListener('seeked', finish);
+        reject(new Error('seek timed out'));
+      }, 6500);
+      video.addEventListener('seeked', finish);
+      video.currentTime = time;
+    });
+  }
+
+  capture.addEventListener('click', async () => {
+    video.pause();
+    const start = video.currentTime;
+    if (video.duration - start < offsets.at(-1) + .08) {
+      status.textContent = '從選定位置到影片結尾不足約 30 秒。請找回全紫剛開始的位置。';
+      return;
+    }
+    result.hidden = true;
+    controls.forEach(control => { control.disabled = true; });
+    video.controls = false;
+    try {
+      const columns = video.videoWidth < video.videoHeight ? 4 : 3;
+      const width = 260;
+      const height = video.videoWidth < video.videoHeight ? 350 : 180;
+      const sheet = document.createElement('canvas');
+      sheet.width = columns * width;
+      sheet.height = Math.ceil(offsets.length / columns) * height;
+      const context = sheet.getContext('2d');
+      context.fillStyle = '#141414';
+      context.fillRect(0, 0, sheet.width, sheet.height);
+      context.font = '17px system-ui, sans-serif';
+      const scale = Math.min((width - 12) / video.videoWidth, (height - 31) / video.videoHeight);
+      const imageWidth = video.videoWidth * scale;
+      const imageHeight = video.videoHeight * scale;
+
+      for (const [index, offset] of offsets.entries()) {
+        status.textContent = '正在擷取 ' + (index + 1) + ' / ' + offsets.length;
+        await seekFrame(start + offset);
+        const x = (index % columns) * width;
+        const y = Math.floor(index / columns) * height;
+        const label = ['開頭全紫', '分區對照'][index] ?? ('LED ' + String(index - 1).padStart(2, '0'));
+        context.fillStyle = '#fff';
+        context.fillText(label, x + 6, y + 20);
+        context.drawImage(video, x + (width - imageWidth) / 2, y + 26, imageWidth, imageHeight);
+      }
+
+      const blob = await new Promise(resolve => sheet.toBlob(resolve, 'image/jpeg', .82));
+      if (!blob) throw new Error('canvas export failed');
+      if (resultUrl) URL.revokeObjectURL(resultUrl);
+      resultUrl = URL.createObjectURL(blob);
+      get('download').href = resultUrl;
+      get('sheet').src = resultUrl;
+      result.hidden = false;
+      status.textContent = '校準圖已完成，約 ' + Math.ceil(blob.size / 1024) + ' KB。';
+    } catch {
+      status.textContent = '擷取中斷。可再次產生校準圖，或重新選擇影片。';
+    } finally {
+      seek(start);
+      video.controls = true;
+      controls.forEach(control => { control.disabled = false; });
+    }
+  });
+</script>
+</html>
