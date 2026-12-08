@@ -137,7 +137,7 @@
     .status::before { width: 7px; height: 7px; border-radius: 50%; background: currentColor; content: ""; }
     .status.connected { color: var(--primary); }
     .connect-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
-    .connect-copy, .card-head, .stack { display: grid; gap: 8px; }
+    .connect-copy, .card-head { display: grid; gap: 8px; }
     .connect-copy p, .card-head p, .help { color: var(--muted); font-size: 0.875rem; }
     .connect-card .button { flex: 0 0 auto; }
     .control-grid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 16px; }
@@ -193,9 +193,6 @@
     .rows div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
     .rows div:last-child { border: 0; }
     dd { margin: 0; text-align: end; color: var(--muted); }
-    .ticket-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-    .ticket-grid label { display: grid; gap: 6px; }
-    .ticket-grid input { min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     @media (max-width: 1050px) { .control-grid { grid-template-columns: 1fr 1fr; } }
     @media (max-width: 800px) {
@@ -204,7 +201,7 @@
       .topbar { min-height: 62px; padding: 8px 16px; }
       .mobile-brand { display: flex; padding: 0; }
       .content { padding: 20px 14px calc(88px + env(safe-area-inset-bottom)); }
-      .bottom-nav { position: fixed; inset: auto 0 0; z-index: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
+      .bottom-nav { position: fixed; inset: auto 0 0; z-index: 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
       .bottom-nav .nav-link { flex-direction: column; justify-content: center; gap: 4px; margin: 0; padding: 6px 4px; font-size: 0.875rem; }
     }
     @media (max-width: 560px) {
@@ -217,7 +214,6 @@
       .lamp-stage { min-height: 166px; margin-block: 12px 8px; }
       .lamp-light { width: 78px; height: 78px; border-width: 10px; }
       .lamp-handle { width: 22px; height: 64px; }
-      .ticket-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -231,7 +227,6 @@
     <nav aria-label="主要導覽">
       <span class="nav-group">應援棒</span>
       <a class="nav-link" href="#lights" data-route="lights" aria-current="page"><span class="icon" aria-hidden="true">✦</span>燈光控制</a>
-      <a class="nav-link" href="#tickets" data-route="tickets"><span class="icon" aria-hidden="true">▣</span>票券登錄</a>
       <a class="nav-link" href="#device" data-route="device"><span class="icon" aria-hidden="true">⚙</span>裝置設定</a>
     </nav>
     <div class="sidebar-footer"><span>i-dle LIGHT STICK VER.3</span><br><a href="https://apps.apple.com/tw/app/i-dle-light-stick-ver-3/id6758757126" target="_blank" rel="noopener noreferrer">官方 App 說明</a></div>
@@ -299,20 +294,6 @@
         </div>
       </section>
 
-      <section id="tickets" aria-labelledby="tickets-title" hidden>
-        <div class="page-head"><h1 id="tickets-title">票券登錄</h1><p class="muted">為演唱會配對應援棒與座位。</p></div>
-        <div class="card stack">
-          <h2>場次與座位</h2>
-          <div class="ticket-grid">
-            <label>場次<input type="text" placeholder="場次待確認" disabled></label>
-            <label>區域<input type="text" placeholder="座位區域" disabled></label>
-            <label>排與座號<input type="text" placeholder="排與座號" disabled></label>
-          </div>
-          <div class="actions"><button type="button" class="button" disabled>掃描 QR 碼</button><button type="button" class="button" disabled>登錄票券</button></div>
-          <p class="note">官方場次與票券格式待確認。</p>
-        </div>
-      </section>
-
       <section id="device" aria-labelledby="device-title" hidden>
         <div class="page-head"><h1 id="device-title">裝置設定</h1><p class="muted">查看目前連線的應援棒及其電量。</p></div>
         <div class="card">
@@ -330,14 +311,13 @@
   </div>
   <nav class="bottom-nav" aria-label="手機主要導覽">
     <a class="nav-link" href="#lights" data-route="lights" aria-current="page"><span class="icon" aria-hidden="true">✦</span>燈光</a>
-    <a class="nav-link" href="#tickets" data-route="tickets"><span class="icon" aria-hidden="true">▣</span>票券</a>
     <a class="nav-link" href="#device" data-route="device"><span class="icon" aria-hidden="true">⚙</span>設定</a>
   </nav>
 
   <script>
     const get = id => document.getElementById(id);
     const root = document.documentElement;
-    const routeNames = ['lights', 'tickets', 'device'];
+    const routeNames = ['lights', 'device'];
     const routeLinks = document.querySelectorAll('[data-route]');
     const connectionHint = '長按上方按鈕約 3 秒，等藍燈閃爍後搜尋。';
     const colorInput = get('color');
