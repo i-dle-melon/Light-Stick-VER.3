@@ -18,7 +18,7 @@
       --button-text: #061b0c;
       --accent-soft: #152b1a;
       --sidebar: 248px;
-      --lamp: #5f00ff;
+      --lamp: #8000ff;
       --glow: 1;
       --cycle: 1.8s;
       font-family: "PingFang TC", "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -214,7 +214,7 @@
       background-size: 100% 200%;
       animation: concert-handle var(--cycle) linear infinite;
     }
-    .lamp[data-animation="burst"] { --burst-cycle: max(1.4s, calc(var(--cycle) * 1.35)); }
+    .lamp[data-animation="burst"] { --burst-cycle: max(1.05s, calc(var(--cycle) * .75)); }
     .lamp[data-animation="burst"] :is(.lamp-petal, .lamp-head)::after { animation: burst-head var(--burst-cycle) linear infinite; }
     .lamp[data-animation="burst"] .lamp-handle::after {
       background: linear-gradient(to bottom, transparent 34%, var(--lamp) 50%, transparent 67%);
@@ -226,7 +226,7 @@
       inherits: true;
       initial-value: 0deg;
     }
-    .lamp[data-animation="concert"] { animation: concert-spectrum var(--cycle) linear infinite; }
+    .lamp[data-animation="concert"] { --concert-cycle: calc(var(--cycle) * .9); animation: concert-spectrum var(--concert-cycle) linear infinite; }
     .lamp[data-animation="concert"] .lamp-petal {
       --petal-color: hsl(calc(var(--concert-hue) + var(--petal-hue)) 84% 73%);
     }
@@ -239,16 +239,16 @@
     .lamp[data-animation="concert"] .lamp-handle::after {
       background: repeating-linear-gradient(to bottom, #51e8f2 0%, #79a9ff 15%, #cb65ee 29%, #a682ff 39%, #51e8f2 50%);
       background-size: 100% 200%;
-      animation: concert-handle var(--cycle) linear infinite;
+      animation: concert-handle var(--concert-cycle) linear infinite;
     }
     @keyframes pulse { 50% { opacity: 0; } }
     @keyframes rotate-light { 20%, 80% { opacity: calc(var(--glow) * 0.25); } }
     @keyframes flow-breath { 50% { opacity: calc(var(--glow) * .2); } }
-    @keyframes burst-head { 0%, 45%, 90%, 100% { opacity: 0; } 46%, 54% { opacity: var(--glow); } }
+    @keyframes burst-head { 0%, 41%, 74%, 100% { opacity: 0; } 42%, 54% { opacity: var(--glow); } }
     @keyframes burst-handle {
       from { background-position: center 10%; opacity: var(--glow); }
-      46% { background-position: center 84%; opacity: var(--glow); }
-      72%, to { background-position: center 84%; opacity: 0; }
+      42% { background-position: center 84%; opacity: var(--glow); }
+      60%, to { background-position: center 84%; opacity: 0; }
     }
     @keyframes concert-spectrum { to { --concert-hue: -360deg; } }
     @keyframes concert-handle { to { background-position: 0 100%; } }
@@ -263,6 +263,8 @@
     .colors { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
     .swatch, .color-picker { display: grid; width: 44px; height: 44px; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
     .swatch::before { width: 22px; height: 22px; border: 1px solid #fff5; border-radius: 50%; background: var(--swatch); content: ""; }
+    .lamp[data-fan-color="true"] .lamp-handle::after { background: linear-gradient(to bottom, var(--lamp), #ff0082 50%, #ff0000); }
+    .lamp[data-fan-color="true"] .lamp-head::after { background: radial-gradient(circle, #f000ff 8%, var(--lamp) 34%, transparent 70%); }
     .swatch[aria-pressed="true"] { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
     .color-picker { cursor: pointer; }
     input[type="range"] { width: 100%; height: 26px; margin: 2px 0 0; accent-color: var(--primary); }
@@ -364,7 +366,7 @@
                 <div class="lamp-handle"></div>
               </div>
             </div>
-            <div class="lamp-caption"><span id="effect-name">常亮</span><span class="color-code" id="color-code">#5F00FF</span></div>
+            <div class="lamp-caption"><span id="effect-name">常亮</span><span class="color-code" id="color-code">#8000FF</span></div>
           </div>
           <div class="card">
             <div class="card-head"><h2>燈光設定</h2></div>
@@ -372,12 +374,13 @@
               <fieldset>
                 <legend>顏色</legend>
                 <div class="colors" id="colors">
-                  <button class="swatch" aria-label="紫色" aria-pressed="true" style="--swatch:#5f00ff" data-color="#5f00ff" type="button"></button>
-                  <button class="swatch" aria-label="紅色" aria-pressed="false" style="--swatch:#ff0029" data-color="#ff0029" type="button"></button>
+                  <button class="swatch" aria-label="紫色" aria-pressed="true" style="--swatch:#8000ff" data-color="#8000ff" type="button"></button>
+                  <button class="swatch" aria-label="紅色" aria-pressed="false" style="--swatch:#ff0000" data-color="#ff0000" type="button"></button>
                   <button class="swatch" aria-label="白色" aria-pressed="false" style="--swatch:#ffffff" data-color="#ffffff" type="button"></button>
-                  <button class="swatch" aria-label="藍色" aria-pressed="false" style="--swatch:#006aff" data-color="#006aff" type="button"></button>
-                  <button class="swatch" aria-label="綠色" aria-pressed="false" style="--swatch:#00ff75" data-color="#00ff75" type="button"></button>
-                  <input class="color-picker" id="color" type="color" value="#5f00ff" aria-label="自訂顏色">
+                  <button class="swatch" aria-label="青色" aria-pressed="false" style="--swatch:#00ffff" data-color="#00ffff" type="button"></button>
+                  <button class="swatch" aria-label="黃綠色" aria-pressed="false" style="--swatch:#80ff00" data-color="#80ff00" type="button"></button>
+                  <button class="swatch" id="fan-color" aria-label="固定紫紅應援色" aria-pressed="false" title="固定紫紅應援色" style="--swatch:linear-gradient(#a000ff, #ff0078, #ff0000)" type="button"></button>
+                  <input class="color-picker" id="color" type="color" value="#8000ff" aria-label="自訂顏色">
                 </div>
               </fieldset>
               <div>
@@ -442,6 +445,10 @@
     const connectionHint = '長按上方按鈕約 3 秒，等藍燈閃爍後搜尋。';
     const colorInput = get('color');
     const colorButtons = get('colors').querySelectorAll('[data-color]');
+    const fanColorButton = get('fan-color');
+    const fanHeadColor = '#a000ff';
+    const fanHandleColors = ['#ff0000', '#ff0047', '#df00bd', '#a000ff'].map(hexToRgb);
+    let fanColorSelected = false;
     const safariGuide = get('safari-guide');
     const testReport = get('test-report');
     const lightStatus = get('light-status');
@@ -450,7 +457,7 @@
     const lightControlUuid = '00000000-0000-1000-8000-00805f9b34fb';
     const packetPixelCount = 21;
     const handlePixelCount = 4;
-    const concertHeadColors = ['#69e4e0', '#82a2ff', '#b18bff', '#f39bdc', '#ffdc9e', '#b5f79b'].map(hexToRgb);
+    const concertHeadColors = ['#69e4e0', '#b5f79b', '#ffdc9e', '#f39bdc', '#b18bff', '#82a2ff'].map(hexToRgb);
     const concertHandleColors = ['#51e8f2', '#79a9ff', '#cb65ee', '#a682ff'].map(hexToRgb);
     const effectNames = { steady: '常亮', pulse: '呼吸', flow: '呼吸流光', burst: '煙花綻放', rotation: '旋轉', concert: '演唱會彩色' };
     const colorPacketKey = Uint8Array.of(33, 116, 81, 100, 115, 161, 245, 53, 16, 4, 161, 62, 107, 113, 106, 185);
@@ -490,6 +497,7 @@
     }
 
     function setColor(color) {
+      fanColorSelected = false;
       colorInput.value = color;
       if (get('lamp').dataset.animation === 'concert') get('effects').querySelector('input[value="steady"]').checked = true;
       updatePreview();
@@ -501,6 +509,9 @@
       const effect = get('effects').querySelector('input:checked');
       const color = colorInput.value;
       const isConcert = effect.value === 'concert';
+      if (effect.value !== 'steady') fanColorSelected = false;
+      get('lamp').dataset.fanColor = String(fanColorSelected);
+      fanColorButton.setAttribute('aria-pressed', String(fanColorSelected));
       const speedLabel = ['很慢', '慢', '中', '快', '很快'][speed - 1];
       const cycleSeconds = 3.4 - speed * 0.54;
       root.style.setProperty('--lamp', color);
@@ -511,9 +522,9 @@
       get('speed').setAttribute('aria-valuetext', speedLabel);
       get('lamp').dataset.animation = effect.value;
       get('effect-name').textContent = effect.nextElementSibling.textContent;
-      get('color-code').textContent = isConcert ? '多色漸變' : color.toUpperCase();
-      for (const button of colorButtons) button.setAttribute('aria-pressed', String(!isConcert && button.dataset.color === color));
-      queuePhysicalEffect(effect.value, color, brightness, cycleSeconds * 1000);
+      get('color-code').textContent = isConcert ? '多色漸變' : fanColorSelected ? '紫紅應援色' : color.toUpperCase();
+      for (const button of colorButtons) button.setAttribute('aria-pressed', String(!isConcert && !fanColorSelected && button.dataset.color === color));
+      queuePhysicalEffect(effect.value, color, brightness, cycleSeconds * 1000, fanColorSelected);
     }
 
     function showConnection(device = null) {
@@ -600,13 +611,93 @@
       if (activeConnection === connection) get('device-battery').textContent = message;
     }
 
-    async function encodeSolidColor(rgb) {
-      colorPacketKeyPromise ??= crypto.subtle.importKey('raw', colorPacketKey, 'AES-CBC', false, ['encrypt']);
-      const key = await colorPacketKeyPromise;
-      const frame = Uint8Array.of(0x82, 0x01, ...rgb, 0, 0, 0, 0, 0, 0xfd, 0x47, 0x52, 0x41, 0x56, 0x45);
+    function getPacketKey() {
+      colorPacketKeyPromise ??= crypto.subtle.importKey('raw', colorPacketKey, 'AES-CBC', false, ['encrypt', 'decrypt']);
+      return colorPacketKeyPromise;
+    }
+
+    async function encodeDevicePacket(frame) {
+      const key = await getPacketKey();
       // The first CBC block with a zero IV equals the device's one-block ECB packet.
       const encoded = await crypto.subtle.encrypt({ name: 'AES-CBC', iv: new Uint8Array(16) }, key, frame);
       return new Uint8Array(encoded, 0, 16);
+    }
+
+    function encodeSolidColor(rgb) {
+      return encodeDevicePacket(Uint8Array.of(0x82, 0x01, ...rgb, 0, 0, 0, 0, 0, 0xfd, 0x47, 0x52, 0x41, 0x56, 0x45));
+    }
+
+    async function decodeDevicePacket(value) {
+      if (value?.byteLength !== 16) return null;
+      const encrypted = new Uint8Array(value.buffer, value.byteOffset, 16);
+      const key = await getPacketKey();
+      // Append a CBC-encrypted padding block so Web Crypto accepts the single ECB block.
+      const iv = new Uint8Array(16);
+      const padding = await crypto.subtle.encrypt({ name: 'AES-CBC', iv: encrypted }, key, new Uint8Array(0));
+      const padded = new Uint8Array(32);
+      padded.set(encrypted);
+      padded.set(new Uint8Array(padding), 16);
+      return new DataView(await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, key, padded));
+    }
+
+    async function readV3Battery(connection, characteristic) {
+      let message = '未收到手燈電量回覆';
+      let stage = '準備電量查詢';
+      let subscribed = false;
+      let timer;
+      let onValue;
+      try {
+        const request = await encodeDevicePacket(Uint8Array.of(0x80, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0, 0xfd, 0x47, 0x52, 0x41, 0x56, 0x45));
+        if (activeConnection !== connection) return;
+        const reply = new Promise(resolve => {
+          onValue = event => {
+            const value = event.target.value;
+            if (value?.byteLength !== 16) return;
+            const copy = new DataView(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength));
+            void decodeDevicePacket(copy).then(packet => {
+              if (packet.getUint16(0) === 0x800a) resolve(packet);
+            }).catch(() => {});
+          };
+        });
+        characteristic.addEventListener?.('characteristicvaluechanged', onValue);
+        if (characteristic.properties.notify || characteristic.properties.indicate) {
+          try {
+            stage = '訂閱手燈電量回覆';
+            await characteristic.startNotifications();
+            subscribed = true;
+          } catch (error) {
+            if (activeConnection === connection) addTestStep('手燈電量通知無法訂閱。', error);
+          }
+        }
+        if (activeConnection !== connection) return;
+        stage = '送出第三代手燈電壓查詢';
+        await writeLightPacket(characteristic, request);
+        stage = '等待手燈電量回覆';
+        let packet = subscribed ? await Promise.race([
+          reply, new Promise(resolve => { timer = setTimeout(() => resolve(null), 1100); }),
+        ]) : null;
+        if (!packet && characteristic.properties.read && activeConnection === connection) {
+          stage = '直接讀取手燈電壓回覆';
+          packet = await decodeDevicePacket(await characteristic.readValue());
+        }
+        if (packet?.getUint16(0) === 0x800a) {
+          const voltage = packet.getUint16(2) / 1000;
+          if (voltage >= 2 && voltage <= 5.5) {
+            const level = voltage < 3.65 ? 25 : voltage < 3.85 ? 50 : voltage < 4.05 ? 75 : 100;
+            message = '約 ' + level + '%（' + voltage.toFixed(2) + ' V）';
+          }
+        }
+        if (activeConnection === connection) addTestStep('第三代手燈電量：' + message);
+      } catch (error) {
+        if (activeConnection === connection) addTestStep(stage + '失敗。', error);
+      } finally {
+        clearTimeout(timer);
+        if (onValue) characteristic.removeEventListener?.('characteristicvaluechanged', onValue);
+        if (subscribed && activeConnection === connection) {
+          await characteristic.stopNotifications().catch(() => {});
+        }
+        if (activeConnection === connection) get('device-battery').textContent = message;
+      }
     }
 
     function hexToRgb(color) {
@@ -636,9 +727,13 @@
 
     function makePhysicalFrame(effect) {
       const { mode, rgb, brightness, cycleMs, startedAt } = effect;
-      if (mode === 'steady' || brightness === 0) return { head: rgb };
+      if (brightness === 0) return { head: rgb };
+      if (effect.fanColor) {
+        return { head: rgb, handle: encodeHandle(fanHandleColors.map(color => scaleRgb(color, brightness / 100))) };
+      }
+      if (mode === 'steady') return { head: rgb };
 
-      const duration = mode === 'burst' ? Math.max(1400, cycleMs * 1.35) : cycleMs;
+      const duration = mode === 'burst' ? Math.max(1050, cycleMs * .75) : mode === 'concert' ? cycleMs * .9 : cycleMs;
       const phase = ((performance.now() - startedAt) % duration) / duration;
       const breath = Math.abs(1 - 2 * phase);
       if (mode === 'pulse') return { head: scaleRgb(rgb, breath) };
@@ -646,17 +741,16 @@
       const positions = Array.from({ length: handlePixelCount }, (_, index) => index);
       if (mode === 'concert') {
         const level = brightness / 100;
-        const headPhase = Math.floor(phase * 12) / 12;
-        const head = paletteColor(concertHeadColors, headPhase, level);
+        const head = paletteColor(concertHeadColors, phase, level);
         const handle = encodeHandle(positions.map(index => paletteColor(concertHandleColors, index / handlePixelCount - phase, level)));
         return { head, handle };
       }
 
       if (mode === 'burst') {
-        const riseEnd = .46;
-        const flash = phase < riseEnd ? 0 : Math.min(1, Math.max(0, (.90 - phase) / .36));
+        const riseEnd = .42;
+        const flash = phase < riseEnd ? 0 : Math.min(1, Math.max(0, (.74 - phase) / .20));
         const height = Math.min(handlePixelCount - 1, phase / riseEnd * handlePixelCount);
-        const trail = phase < riseEnd ? 1 : Math.max(0, (.72 - phase) / (.72 - riseEnd));
+        const trail = phase < riseEnd ? 1 : Math.max(0, (.60 - phase) / (.60 - riseEnd));
         const handle = encodeHandle(positions.map(index => scaleRgb(rgb, trail * Math.max(0, 1 - Math.abs(index - height) / 1.4))));
         return { head: scaleRgb(rgb, flash), handle };
       }
@@ -675,13 +769,13 @@
         : characteristic.writeValue(packet);
     }
 
-    function queuePhysicalEffect(mode, color, brightness, cycleMs) {
+    function queuePhysicalEffect(mode, color, brightness, cycleMs, fanColor) {
       const connection = activeConnection;
       if (!connection?.lightControl) return;
-      const key = [mode, color, brightness, mode === 'steady' ? 0 : cycleMs].join('/');
+      const key = [mode, color, brightness, mode === 'steady' ? 0 : cycleMs, fanColor].join('/');
       if (connection.effect?.key === key) return;
       connection.effect = {
-        key, mode, brightness, cycleMs, startedAt: performance.now(), written: false,
+        key, mode, brightness, cycleMs, fanColor, startedAt: performance.now(), written: false,
         rgb: hexToRgb(color).map(channel => Math.ceil(channel * brightness / 100)),
       };
       if (!connection.sendingEffect) schedulePhysicalEffect(connection, 0);
@@ -704,7 +798,7 @@
         const characteristic = connection.lightControl;
         const headKey = head.join(',');
         const isCurrent = () => activeConnection === connection && !document.hidden && connection.effect === effect;
-        if (!handle || connection.headKey !== headKey) {
+        if (!handle || effect.mode === 'steady' || connection.headKey !== headKey) {
           const packet = await encodeSolidColor(head);
           if (!isCurrent()) return;
           await writeLightPacket(characteristic, packet);
@@ -719,6 +813,10 @@
         connection.reportedEffect = effect.mode;
         const status = `已送出實體手燈的${label}設定。`;
         if (lightStatus.textContent !== status) lightStatus.textContent = status;
+        if (!connection.batteryChecked) {
+          connection.batteryChecked = true;
+          await readV3Battery(connection, characteristic);
+        }
       } catch (error) {
         if (activeConnection !== connection || connection.effect !== effect) return;
         connection.effect = null;
@@ -744,8 +842,6 @@
         return;
       }
 
-      get('device-battery').textContent = '此網頁暫無法讀取';
-      addTestStep('第三代手燈使用專屬電量回傳，網頁目前無法取得電量。');
       try {
         const service = await server.getPrimaryService(lightControlUuid);
         const characteristic = await service.getCharacteristic(lightControlUuid);
@@ -868,6 +964,12 @@
       }
     });
     for (const button of colorButtons) button.addEventListener('click', () => setColor(button.dataset.color));
+    fanColorButton.addEventListener('click', () => {
+      colorInput.value = fanHeadColor;
+      get('effects').querySelector('input[value="steady"]').checked = true;
+      fanColorSelected = true;
+      updatePreview();
+    });
     colorInput.addEventListener('input', () => setColor(colorInput.value));
     for (const id of ['brightness', 'speed', 'effects']) get(id).addEventListener('input', updatePreview);
     get('connect').addEventListener('click', connect);
