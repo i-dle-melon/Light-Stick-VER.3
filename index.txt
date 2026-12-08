@@ -361,7 +361,7 @@
                 </div>
               </fieldset>
             </div>
-            <p class="note">這些設定會更新畫面預覽。實體控燈指令待真機確認。</p>
+            <p class="note" id="light-status" role="status">連線後會以選定顏色與亮度點亮手燈。呼吸、旋轉與演唱會彩色可在畫面預覽。</p>
           </div>
         </div>
       </section>
@@ -404,6 +404,12 @@
     const colorButtons = get('colors').querySelectorAll('[data-color]');
     const safariGuide = get('safari-guide');
     const testReport = get('test-report');
+    const lightStatus = get('light-status');
+    const lightStatusHint = lightStatus.textContent;
+    const lightStickName = 'i-dle OFFICIAL LIGHT STICK V3';
+    const lightControlUuid = '00000000-0000-1000-8000-00805f9b34fb';
+    const colorPacketKey = Uint8Array.of(33, 116, 81, 100, 115, 161, 245, 53, 16, 4, 161, 62, 107, 113, 106, 185);
+    let colorPacketKeyPromise;
     const userAgent = navigator.userAgent;
     const isAppleMobile = /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && navigator.maxTouchPoints > 1);
     const isMobileSafari = isAppleMobile && (navigator.standalone === true || (
@@ -461,6 +467,7 @@
       get('effect-name').textContent = effect.nextElementSibling.textContent;
       get('color-code').textContent = isConcert ? '多色漸變' : color.toUpperCase();
       for (const button of colorButtons) button.setAttribute('aria-pressed', String(!isConcert && button.dataset.color === color));
+      queuePhysicalColor(color, brightness);
     }
 
     function showConnection(device = null) {
@@ -471,6 +478,7 @@
       get('device-status').textContent = statusText;
       get('device-name').textContent = device ? device.name || '未命名藍牙裝置' : '—';
       get('device-battery').textContent = isConnected ? '讀取中' : '—';
+      lightStatus.textContent = isConnected ? '正在檢查實體控燈服務。' : lightStatusHint;
       get('connect').textContent = isConnected ? '已連線' : lastDevice ? '重新連線' : '搜尋應援棒';
       get('connect').disabled = isConnected;
       get('disconnect').disabled = !isConnected;
@@ -545,6 +553,77 @@
       if (activeConnection === connection) get('device-battery').textContent = message;
     }
 
+    async function encodeSolidColor(rgb) {
+      colorPacketKeyPromise ??= crypto.subtle.importKey('raw', colorPacketKey, 'AES-CBC', false, ['encrypt']);
+      const key = await colorPacketKeyPromise;
+      const frame = Uint8Array.of(0x82, 0x01, ...rgb, 0, 0, 0, 0, 0, 0xfd, 0x47, 0x52, 0x41, 0x56, 0x45);
+      // The first CBC block with a zero IV equals the device's one-block ECB packet.
+      const encoded = await crypto.subtle.encrypt({ name: 'AES-CBC', iv: new Uint8Array(16) }, key, frame);
+      return new Uint8Array(encoded, 0, 16);
+    }
+
+    function queuePhysicalColor(color, brightness) {
+      const connection = activeConnection;
+      if (!connection?.lightControl) return;
+      const rgb = color.slice(1).match(/../g).map(channel => Math.ceil(parseInt(channel, 16) * brightness / 100));
+      const desiredColor = rgb.join(',');
+      if (connection.desiredColor === desiredColor) return;
+      connection.desiredColor = desiredColor;
+      connection.pendingColor = rgb;
+      if (!connection.sendingColor) void sendPhysicalColors(connection);
+    }
+
+    async function sendPhysicalColors(connection) {
+      connection.sendingColor = true;
+      try {
+        while (activeConnection === connection && connection.pendingColor) {
+          const rgb = connection.pendingColor;
+          connection.pendingColor = null;
+          const packet = await encodeSolidColor(rgb);
+          if (activeConnection !== connection) return;
+          const characteristic = connection.lightControl;
+          if (typeof characteristic.writeValueWithResponse === 'function') {
+            await characteristic.writeValueWithResponse(packet);
+          } else {
+            await characteristic.writeValue(packet);
+          }
+          if (activeConnection !== connection) return;
+          if (!connection.colorWriteConfirmed) addTestStep('實體常亮指令已獲 GATT 寫入回應。');
+          connection.colorWriteConfirmed = true;
+          lightStatus.textContent = '已送出實體手燈的常亮設定。呼吸、旋轉與演唱會彩色可在畫面預覽。';
+        }
+      } catch (error) {
+        if (activeConnection !== connection) return;
+        connection.desiredColor = null;
+        connection.pendingColor = null;
+        lightStatus.textContent = '實體控燈寫入失敗。請調整顏色或亮度再試。';
+        addTestStep('實體常亮指令寫入失敗。', error);
+      } finally {
+        connection.sendingColor = false;
+      }
+    }
+
+    async function preparePhysicalLight(connection, server) {
+      await readBattery(connection, server);
+      if (activeConnection !== connection) return;
+      if (connection.device.name !== lightStickName) {
+        lightStatus.textContent = '目前裝置可進行藍牙連線測試。實體控燈支援 i-dle 第三代手燈。';
+        return;
+      }
+      try {
+        const service = await server.getPrimaryService(lightControlUuid);
+        const characteristic = await service.getCharacteristic(lightControlUuid);
+        if (activeConnection !== connection) return;
+        if (!characteristic.properties.write) throw new Error('Control characteristic is not writable');
+        connection.lightControl = characteristic;
+        queuePhysicalColor(colorInput.value, Number(get('brightness').value));
+      } catch (error) {
+        if (activeConnection !== connection) return;
+        lightStatus.textContent = '藍牙已連線，但無法開啟手燈的控燈服務。請查看測試結果。';
+        addTestStep('無法開啟實體控燈服務。', error);
+      }
+    }
+
     async function connectGatt(device, reconnecting = false) {
       if (!device.gatt) throw new Error('GATT unavailable');
       const server = await device.gatt.connect();
@@ -555,7 +634,7 @@
       showConnection(device);
       addTestStep(reconnecting ? 'GATT 藍牙重新連線成功。' : 'GATT 藍牙連線成功。');
       get('connect-help').textContent = `${reconnecting ? '已重新連線至' : '已連線至'} ${device.name || '選取的藍牙裝置'}。`;
-      void readBattery(connection, server);
+      void preparePhysicalLight(connection, server);
     }
 
     async function reconnect(automatic = false) {
@@ -616,7 +695,7 @@
       addTestStep('正在請求藍牙裝置清單。');
       let device;
       try {
-        device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [0x180f] });
+        device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [0x180f, lightControlUuid] });
         addTestStep(`已選取裝置：${device.name || '未命名藍牙裝置'}`);
         await connectGatt(device);
       } catch (error) {
