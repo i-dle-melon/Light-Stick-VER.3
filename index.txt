@@ -361,7 +361,7 @@
                 </div>
               </fieldset>
             </div>
-            <p class="note" id="light-status" role="status">連線後會以選定顏色與亮度點亮手燈。呼吸、旋轉與演唱會彩色可在畫面預覽。</p>
+            <p class="note" id="light-status" role="status">連線後，燈效會同步到實體手燈。動態燈效在網頁顯示時播放。</p>
           </div>
         </div>
       </section>
@@ -408,6 +408,9 @@
     const lightStatusHint = lightStatus.textContent;
     const lightStickName = 'i-dle OFFICIAL LIGHT STICK V3';
     const lightControlUuid = '00000000-0000-1000-8000-00805f9b34fb';
+    const pixelCount = 21;
+    const concertPalette = [...document.querySelectorAll('.lamp-petal')].map(petal => hexToRgb(petal.style.getPropertyValue('--concert-color').trim()));
+    const effectNames = { steady: '常亮', pulse: '呼吸', rotation: '旋轉', concert: '演唱會彩色' };
     const colorPacketKey = Uint8Array.of(33, 116, 81, 100, 115, 161, 245, 53, 16, 4, 161, 62, 107, 113, 106, 185);
     let colorPacketKeyPromise;
     const userAgent = navigator.userAgent;
@@ -457,9 +460,10 @@
       const color = colorInput.value;
       const isConcert = effect.value === 'concert';
       const speedLabel = ['很慢', '慢', '中', '快', '很快'][speed - 1];
+      const cycleSeconds = 3.4 - speed * 0.54;
       root.style.setProperty('--lamp', color);
       root.style.setProperty('--glow', brightness / 100);
-      root.style.setProperty('--cycle', `${3.4 - speed * 0.54}s`);
+      root.style.setProperty('--cycle', `${cycleSeconds}s`);
       get('brightness-value').textContent = `${brightness}%`;
       get('speed-value').textContent = speedLabel;
       get('speed').setAttribute('aria-valuetext', speedLabel);
@@ -467,7 +471,7 @@
       get('effect-name').textContent = effect.nextElementSibling.textContent;
       get('color-code').textContent = isConcert ? '多色漸變' : color.toUpperCase();
       for (const button of colorButtons) button.setAttribute('aria-pressed', String(!isConcert && button.dataset.color === color));
-      queuePhysicalColor(color, brightness);
+      queuePhysicalEffect(effect.value, color, brightness, cycleSeconds * 1000);
     }
 
     function showConnection(device = null) {
@@ -519,6 +523,7 @@
       const connection = activeConnection;
       if (!connection || connection.device.gatt.connected) return;
       connection.device.removeEventListener('gattserverdisconnected', handleDisconnect);
+      clearTimeout(connection.lightTimer);
       activeConnection = null;
       addTestStep('藍牙已中斷連線。');
       get('connect-help').textContent = lastDevice ? '連線已中斷，可按「重新連線」。' : `連線已手動中斷。${connectionHint}`;
@@ -562,44 +567,97 @@
       return new Uint8Array(encoded, 0, 16);
     }
 
-    function queuePhysicalColor(color, brightness) {
-      const connection = activeConnection;
-      if (!connection?.lightControl) return;
-      const rgb = color.slice(1).match(/../g).map(channel => Math.ceil(parseInt(channel, 16) * brightness / 100));
-      const desiredColor = rgb.join(',');
-      if (connection.desiredColor === desiredColor) return;
-      connection.desiredColor = desiredColor;
-      connection.pendingColor = rgb;
-      if (!connection.sendingColor) void sendPhysicalColors(connection);
+    function hexToRgb(color) {
+      return color.slice(1).match(/../g).map(channel => parseInt(channel, 16));
     }
 
-    async function sendPhysicalColors(connection) {
-      connection.sendingColor = true;
-      try {
-        while (activeConnection === connection && connection.pendingColor) {
-          const rgb = connection.pendingColor;
-          connection.pendingColor = null;
-          const packet = await encodeSolidColor(rgb);
-          if (activeConnection !== connection) return;
-          const characteristic = connection.lightControl;
-          if (typeof characteristic.writeValueWithResponse === 'function') {
-            await characteristic.writeValueWithResponse(packet);
-          } else {
-            await characteristic.writeValue(packet);
-          }
-          if (activeConnection !== connection) return;
-          if (!connection.colorWriteConfirmed) addTestStep('實體常亮指令已獲 GATT 寫入回應。');
-          connection.colorWriteConfirmed = true;
-          lightStatus.textContent = '已送出實體手燈的常亮設定。呼吸、旋轉與演唱會彩色可在畫面預覽。';
+    function encodePixelEffect(effect, phase) {
+      const frame = new Uint8Array(2 + pixelCount * 4 + 2);
+      frame.set([0x82, 0x02]);
+      frame[frame.length - 1] = 0xff;
+      for (let index = 0; index < pixelCount; index++) {
+        const position = (index / pixelCount + phase) % 1;
+        const offset = 2 + index * 4;
+        if (effect.mode === 'rotation') {
+          const distance = Math.min(position, 1 - position);
+          const intensity = 0.18 + 0.82 * Math.max(0, 1 - distance * 4);
+          effect.rgb.forEach((channel, component) => { frame[offset + component] = Math.round(channel * intensity); });
+        } else {
+          const palettePosition = position * concertPalette.length;
+          const first = Math.floor(palettePosition);
+          const fraction = palettePosition - first;
+          const nextColor = concertPalette[(first + 1) % concertPalette.length];
+          concertPalette[first].forEach((channel, component) => {
+            frame[offset + component] = Math.round((channel + (nextColor[component] - channel) * fraction) * effect.brightness / 100);
+          });
         }
+      }
+      return frame;
+    }
+
+    function makePhysicalFrame(effect) {
+      if (effect.mode === 'steady' || effect.brightness === 0) return encodeSolidColor(effect.rgb);
+      const duration = effect.mode === 'concert' ? effect.cycleMs * 4 : effect.cycleMs;
+      const phase = ((performance.now() - effect.startedAt) % duration) / duration;
+      if (effect.mode === 'pulse') {
+        const intensity = 0.35 + 0.65 * (1 + Math.cos(phase * 2 * Math.PI)) / 2;
+        return encodeSolidColor(effect.rgb.map(channel => Math.round(channel * intensity)));
+      }
+      return encodePixelEffect(effect, phase);
+    }
+
+    function queuePhysicalEffect(mode, color, brightness, cycleMs) {
+      const connection = activeConnection;
+      if (!connection?.lightControl) return;
+      const key = [mode, color, brightness, mode === 'steady' ? 0 : cycleMs].join('/');
+      if (connection.effect?.key === key) return;
+      connection.effect = {
+        key, mode, brightness, cycleMs, startedAt: performance.now(), written: false,
+        rgb: hexToRgb(color).map(channel => Math.ceil(channel * brightness / 100)),
+      };
+      if (!connection.sendingEffect) schedulePhysicalEffect(connection, 0);
+    }
+
+    function schedulePhysicalEffect(connection, delay) {
+      clearTimeout(connection.lightTimer);
+      if (document.hidden) return;
+      connection.lightTimer = setTimeout(() => sendPhysicalEffect(connection), delay);
+    }
+
+    async function sendPhysicalEffect(connection) {
+      const effect = connection.effect;
+      if (activeConnection !== connection || document.hidden || connection.sendingEffect || !effect) return;
+      if (effect.written && (effect.mode === 'steady' || effect.brightness === 0)) return;
+
+      connection.sendingEffect = true;
+      try {
+        const packet = await makePhysicalFrame(effect);
+        if (activeConnection !== connection || document.hidden || connection.effect !== effect) return;
+        const characteristic = connection.lightControl;
+        if (typeof characteristic.writeValueWithResponse === 'function') {
+          await characteristic.writeValueWithResponse(packet);
+        } else {
+          await characteristic.writeValue(packet);
+        }
+        if (activeConnection !== connection || connection.effect !== effect) return;
+        effect.written = true;
+        const label = effectNames[effect.mode];
+        if (connection.reportedEffect !== effect.mode) addTestStep(`實體${label}指令已獲 GATT 寫入回應。`);
+        connection.reportedEffect = effect.mode;
+        const status = `已送出實體手燈的${label}設定。`;
+        if (lightStatus.textContent !== status) lightStatus.textContent = status;
       } catch (error) {
-        if (activeConnection !== connection) return;
-        connection.desiredColor = null;
-        connection.pendingColor = null;
-        lightStatus.textContent = '實體控燈寫入失敗。請調整顏色或亮度再試。';
-        addTestStep('實體常亮指令寫入失敗。', error);
+        if (activeConnection !== connection || connection.effect !== effect) return;
+        connection.effect = null;
+        connection.reportedEffect = null;
+        lightStatus.textContent = '實體控燈寫入失敗。請切換燈效或調整亮度再試。';
+        addTestStep(`實體${effectNames[effect.mode]}指令寫入失敗。`, error);
       } finally {
-        connection.sendingColor = false;
+        connection.sendingEffect = false;
+        if (activeConnection === connection && connection.effect) {
+          if (connection.effect !== effect) schedulePhysicalEffect(connection, 0);
+          else if (effect.mode !== 'steady' && effect.brightness > 0) schedulePhysicalEffect(connection, 85);
+        }
       }
     }
 
@@ -616,7 +674,7 @@
         if (activeConnection !== connection) return;
         if (!characteristic.properties.write) throw new Error('Control characteristic is not writable');
         connection.lightControl = characteristic;
-        queuePhysicalColor(colorInput.value, Number(get('brightness').value));
+        updatePreview();
       } catch (error) {
         if (activeConnection !== connection) return;
         lightStatus.textContent = '藍牙已連線，但無法開啟手燈的控燈服務。請查看測試結果。';
@@ -723,8 +781,13 @@
     window.addEventListener('hashchange', () => showRoute(true));
     window.addEventListener('pageshow', checkConnectionOnReturn);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) automaticReconnectAvailable = true;
-      else checkConnectionOnReturn();
+      if (document.hidden) {
+        automaticReconnectAvailable = true;
+        clearTimeout(activeConnection?.lightTimer);
+      } else {
+        checkConnectionOnReturn();
+        if (activeConnection?.effect) schedulePhysicalEffect(activeConnection, 0);
+      }
     });
     for (const button of colorButtons) button.addEventListener('click', () => setColor(button.dataset.color));
     colorInput.addEventListener('input', () => setColor(colorInput.value));
