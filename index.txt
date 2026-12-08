@@ -206,13 +206,13 @@
       opacity: var(--glow);
       content: "";
     }
-    .lamp[data-animation="pulse"] :is(.lamp-petal, .lamp-head, .lamp-handle)::after { animation: pulse var(--cycle) ease-in-out infinite; }
+    .lamp[data-animation="pulse"] :is(.lamp-petal, .lamp-head, .lamp-handle)::after { animation: pulse var(--cycle) linear infinite; }
     .lamp[data-animation="rotation"] .lamp-petal::after { animation: rotate-light var(--cycle) linear infinite; animation-delay: calc(var(--cycle) * var(--delay)); }
     .lamp[data-animation="concert"] .lamp-petal { --petal-color: var(--concert-color); }
     .lamp[data-animation="concert"] .lamp-head::after { background: radial-gradient(circle, #d8fff5 6%, #64ffd1 28%, #52deffde 48%, transparent 74%); }
     .lamp[data-animation="concert"] .lamp-handle::after { background: linear-gradient(#64ffe4, #a682ff 60%, #ff91dc); }
     .lamp[data-animation="concert"] .lamp-head, .lamp[data-animation="concert"] .lamp-handle::after { animation: concert-colors calc(var(--cycle) * 4) linear infinite; }
-    @keyframes pulse { 50% { opacity: calc(var(--glow) * 0.35); } }
+    @keyframes pulse { 50% { opacity: 0; } }
     @keyframes rotate-light { 20%, 80% { opacity: calc(var(--glow) * 0.25); } }
     @keyframes concert-colors { to { filter: hue-rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { .lamp-head, :is(.lamp-petal, .lamp-head, .lamp-handle)::after { animation: none !important; } }
@@ -359,6 +359,7 @@
                   <label><input type="radio" name="effect" value="rotation"><span>旋轉</span></label>
                   <label><input type="radio" name="effect" value="concert"><span>演唱會彩色</span></label>
                 </div>
+                <p class="help">旋轉和演唱會彩色目前為模擬燈效。</p>
               </fieldset>
             </div>
             <p class="note" id="light-status" role="status">連線後，燈效會同步到實體手燈。動態燈效在網頁顯示時播放。</p>
@@ -600,8 +601,9 @@
       const duration = effect.mode === 'concert' ? effect.cycleMs * 4 : effect.cycleMs;
       const phase = ((performance.now() - effect.startedAt) % duration) / duration;
       if (effect.mode === 'pulse') {
-        const intensity = 0.35 + 0.65 * (1 + Math.cos(phase * 2 * Math.PI)) / 2;
-        return encodeSolidColor(effect.rgb.map(channel => Math.round(channel * intensity)));
+        // Match the app's linear fade from the selected brightness to off and back.
+        const intensity = Math.abs(1 - 2 * phase);
+        return encodeSolidColor(effect.rgb.map(channel => Math.ceil(channel * intensity)));
       }
       return encodePixelEffect(effect, phase);
     }
