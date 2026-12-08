@@ -208,14 +208,31 @@
     }
     .lamp[data-animation="pulse"] :is(.lamp-petal, .lamp-head, .lamp-handle)::after { animation: pulse var(--cycle) linear infinite; }
     .lamp[data-animation="rotation"] .lamp-petal::after { animation: rotate-light var(--cycle) linear infinite; animation-delay: calc(var(--cycle) * var(--delay)); }
-    .lamp[data-animation="concert"] .lamp-petal { --petal-color: var(--concert-color); }
-    .lamp[data-animation="concert"] .lamp-head::after { background: radial-gradient(circle, #d8fff5 6%, #64ffd1 28%, #52deffde 48%, transparent 74%); }
-    .lamp[data-animation="concert"] .lamp-handle::after { background: linear-gradient(#64ffe4, #a682ff 60%, #ff91dc); }
-    .lamp[data-animation="concert"] .lamp-head, .lamp[data-animation="concert"] .lamp-handle::after { animation: concert-colors calc(var(--cycle) * 4) linear infinite; }
+    @property --concert-hue {
+      syntax: "<angle>";
+      inherits: true;
+      initial-value: 0deg;
+    }
+    .lamp[data-animation="concert"] { animation: concert-spectrum var(--cycle) linear infinite; }
+    .lamp[data-animation="concert"] .lamp-petal {
+      --petal-color: hsl(calc(var(--concert-hue) + var(--petal-hue)) 84% 73%);
+    }
+    .lamp[data-animation="concert"] .lamp-head::after {
+      background:
+        radial-gradient(circle at 39% 52%, hsl(calc(var(--concert-hue) + 204deg) 100% 68%) 4%, transparent 48%),
+        radial-gradient(circle at 63% 45%, hsl(calc(var(--concert-hue) + 158deg) 95% 66%) 15%, transparent 52%),
+        radial-gradient(circle, hsl(calc(var(--concert-hue) + 180deg) 97% 72%) 27%, transparent 70%);
+    }
+    .lamp[data-animation="concert"] .lamp-handle::after {
+      background: repeating-linear-gradient(to bottom, #51e8f2 0%, #79a9ff 15%, #cb65ee 29%, #a682ff 39%, #51e8f2 50%);
+      background-size: 100% 200%;
+      animation: concert-handle var(--cycle) linear infinite;
+    }
     @keyframes pulse { 50% { opacity: 0; } }
     @keyframes rotate-light { 20%, 80% { opacity: calc(var(--glow) * 0.25); } }
-    @keyframes concert-colors { to { filter: hue-rotate(360deg); } }
-    @media (prefers-reduced-motion: reduce) { .lamp-head, :is(.lamp-petal, .lamp-head, .lamp-handle)::after { animation: none !important; } }
+    @keyframes concert-spectrum { to { --concert-hue: -360deg; } }
+    @keyframes concert-handle { to { background-position: 0 100%; } }
+    @media (prefers-reduced-motion: reduce) { .lamp, :is(.lamp-petal, .lamp-head, .lamp-handle)::after { animation: none !important; } }
     .lamp-caption { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.875rem; color: var(--muted); }
     .color-code { font-family: ui-monospace, Consolas, monospace; color: var(--text); }
     .fields { display: grid; gap: 17px; margin-top: 18px; }
@@ -318,11 +335,11 @@
             <div class="lamp-stage" aria-hidden="true">
               <div class="lamp" id="lamp" data-animation="steady">
                 <div class="lamp-head">
-                  <span class="lamp-petal" style="--angle:-90deg;--delay:0;--concert-color:#b5f79b"></span>
-                  <span class="lamp-petal" style="--angle:-30deg;--delay:-0.8;--concert-color:#ffdc9e"></span>
-                  <span class="lamp-petal" style="--angle:30deg;--delay:-0.6;--concert-color:#f39bdc"></span>
-                  <span class="lamp-petal" style="--angle:90deg;--delay:-0.4;--concert-color:#b18bff"></span>
-                  <span class="lamp-petal" style="--angle:150deg;--delay:-0.2;--concert-color:#82a2ff"></span>
+                  <span class="lamp-petal" style="--angle:-90deg;--delay:0;--concert-color:#b5f79b;--petal-hue:104deg"></span>
+                  <span class="lamp-petal" style="--angle:-30deg;--delay:-0.8;--concert-color:#ffdc9e;--petal-hue:47deg"></span>
+                  <span class="lamp-petal" style="--angle:30deg;--delay:-0.6;--concert-color:#f39bdc;--petal-hue:316deg"></span>
+                  <span class="lamp-petal" style="--angle:90deg;--delay:-0.4;--concert-color:#b18bff;--petal-hue:268deg"></span>
+                  <span class="lamp-petal" style="--angle:150deg;--delay:-0.2;--concert-color:#82a2ff;--petal-hue:224deg"></span>
                 </div>
                 <div class="lamp-handle"></div>
               </div>
