@@ -260,12 +260,25 @@
       background: var(--lamp); box-shadow: 0 0 0 1px #222, 0 1px 3px #0008; pointer-events: none;
     }
     input[type="range"] { width: 100%; height: 26px; margin: 2px 0 0; accent-color: var(--primary); }
-    .modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 7px; }
-    .modes label { position: relative; cursor: pointer; }
-    .modes input { position: absolute; opacity: 0; }
-    .modes span { display: grid; min-height: 44px; place-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); font-size: 0.875rem; }
-    .modes input:checked + span { border-color: var(--primary); background: var(--accent-soft); color: var(--primary); }
-    .modes input:focus-visible + span { outline: 3px solid var(--primary); outline-offset: 2px; }
+    .modes {
+      display: flex; min-width: 0; gap: 12px; margin: 5px 0 4px; padding: 9px 6px 11px;
+      overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity;
+      scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+    }
+    .modes.is-dragging { cursor: grabbing; scroll-snap-type: none; }
+    .modes label { position: relative; flex: 0 0 76px; cursor: pointer; user-select: none; scroll-snap-align: start; }
+    .modes.is-dragging label { cursor: grabbing; }
+    .modes input { position: absolute; width: 1px; height: 1px; left: 50%; top: 27px; opacity: 0; }
+    .mode-option { display: grid; justify-items: center; gap: 6px; text-align: center; color: var(--muted); font-size: .875rem; line-height: 1.4; }
+    .mode-disc {
+      display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%;
+      border: 1px solid var(--line); background: var(--soft); color: var(--muted);
+      box-shadow: 0 3px 8px #0002;
+    }
+    .mode-disc svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .modes input:checked + .mode-option { color: var(--text); }
+    .modes input:checked + .mode-option .mode-disc { background: #661099; border-color: #661099; color: #fff; box-shadow: 0 3px 10px #66109955; }
+    .modes input:focus-visible + .mode-option .mode-disc { outline: 2px solid var(--primary); outline-offset: 3px; }
     .note { margin-top: 16px; padding: 9px 12px; border-radius: 10px; background: var(--soft); color: var(--muted); font-size: 0.875rem; }
     .rows { display: grid; margin: 12px 0 0; }
     .rows div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
@@ -404,15 +417,24 @@
               </div>
               <fieldset>
                 <legend>燈效模式</legend>
-                <div class="modes" id="effects">
-                  <label><input type="radio" name="effect" value="steady" checked><span>常亮</span></label>
-                  <label><input type="radio" name="effect" value="pulse"><span>呼吸</span></label>
-                  <label><input type="radio" name="effect" value="flow"><span>呼吸流光</span></label>
-                  <label><input type="radio" name="effect" value="burst"><span>煙花綻放</span></label>
-                  <label><input type="radio" name="effect" value="rotation"><span>旋轉</span></label>
-                  <label><input type="radio" name="effect" value="concert"><span>演唱會彩色</span></label>
+                <div id="effects">
+                  <div class="field-label"><strong>官方 App 模式</strong></div>
+                  <div class="modes" role="group" aria-label="官方 App 模式">
+                    <label><input type="radio" name="effect" value="steady" checked><span class="mode-option"><span class="mode-disc" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9" stroke-width="2.4"/></svg></span><span>常亮</span></span></label>
+                    <label><input type="radio" name="effect" value="flash"><span class="mode-option"><span class="mode-disc" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M13 2 5 13h6l-1 9 9-12h-6l1-8Z"/></svg></span><span>閃爍</span></span></label>
+                    <label><input type="radio" name="effect" value="pulse"><span class="mode-option"><span class="mode-disc" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M2 12h20M6 4l4 6m4 4 4 6M18 4l-4 6m-4 4-4 6"/></svg></span><span>呼吸</span></span></label>
+                    <label><input type="radio" name="effect" value="party"><span class="mode-option"><span class="mode-disc" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m12 3 2.7 5.8 6.3.8-4.7 4.4 1.2 6.3-5.5-3.1-5.5 3.1 1.2-6.3L3 9.6l6.3-.8L12 3Z"/></svg></span><span>派對</span></span></label>
+                    <label><input type="radio" name="effect" value="rainbow"><span class="mode-option"><span class="mode-disc" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="3" stroke-dasharray="5 3"/></svg></span><span>彩虹</span></span></label>
+                  </div>
+                  <div class="field-label" style="margin-top:12px"><strong>自訂燈效</strong></div>
+                  <div class="modes" role="group" aria-label="自訂燈效">
+                    <label><input type="radio" name="effect" value="flow"><span class="mode-option"><span class="mode-disc" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3 8c3 0 3-4 6-4s3 4 6 4 3-4 6-4M3 14c3 0 3-4 6-4s3 4 6 4 3-4 6-4M3 20c3 0 3-4 6-4s3 4 6 4 3-4 6-4"/></svg></span><span>呼吸流光</span></span></label>
+                    <label><input type="radio" name="effect" value="burst"><span class="mode-option"><span class="mode-disc" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 2v5m0 10v5M2 12h5m10 0h5M5 5l3.5 3.5m7 7L19 19m0-14-3.5 3.5m-7 7L5 19"/><circle cx="12" cy="12" r="2"/></svg></span><span>煙花綻放</span></span></label>
+                    <label><input type="radio" name="effect" value="rotation"><span class="mode-option"><span class="mode-disc" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M20 12a8 8 0 1 1-2.5-5.8L20 9M20 4v5h-5"/></svg></span><span>旋轉</span></span></label>
+                    <label><input type="radio" name="effect" value="concert"><span class="mode-option"><span class="mode-disc" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3 17a9 9 0 0 1 18 0M6 17a6 6 0 0 1 12 0m-9 0a3 3 0 0 1 6 0"/></svg></span><span>演唱會彩色</span></span></label>
+                  </div>
                 </div>
-                <p class="help">預覽有五瓣分色與握柄八段。連線藍牙後會以整個燈頭和握柄下四段播放。</p>
+                <p class="help" id="effect-guide">官方 App 模式控制整支手燈；自訂分區仍只控制整個燈頭與握柄下四段。</p>
               </fieldset>
             </div>
             <p class="note" id="light-status" role="status">連線後，燈效會同步到實體手燈。動態燈效在網頁顯示時播放。</p>
@@ -518,7 +540,7 @@
     const fireworkPetalDelays = [.063, .092, .092, .063, .032];
     let previewEffect;
     let previewAnimation;
-    const effectNames = { off: '關燈', steady: '常亮', pulse: '呼吸', flow: '呼吸流光', burst: '煙花綻放', rotation: '旋轉', concert: '演唱會彩色' };
+    const effectNames = { off: '關燈', steady: '常亮', flash: '閃爍', pulse: '呼吸', party: '派對', rainbow: '彩虹', flow: '呼吸流光', burst: '煙花綻放', rotation: '旋轉', concert: '演唱會彩色' };
     const colorPacketKey = Uint8Array.of(33, 116, 81, 100, 115, 161, 245, 53, 16, 4, 161, 62, 107, 113, 106, 185);
     let colorPacketKeyPromise;
     const userAgent = navigator.userAgent;
@@ -648,6 +670,9 @@
       const effect = get('effects').querySelector('input:checked');
       const color = colorInput.value;
       const isConcert = effect.value === 'concert';
+      const isRainbow = effect.value === 'rainbow';
+      const strobeMode = effect.value === 'flash' || effect.value === 'party';
+      const isMulticolor = isConcert || isRainbow || effect.value === 'party';
       const mode = lightOn ? effect.value : 'off';
       const outputBrightness = lightOn ? brightness / 100 : 0;
       if (effect.value !== 'steady') fanColorSelected = false;
@@ -658,19 +683,24 @@
       root.style.setProperty('--lamp', color);
       root.style.setProperty('--glow', outputBrightness);
       root.style.setProperty('--cycle', `${cycleMs}ms`);
-      get('brightness-value').textContent = `${brightness}%`;
-      get('speed-value').textContent = speedLabel;
-      get('speed').setAttribute('aria-valuetext', speedLabel);
-      lamp.dataset.animation = mode;
+      get('brightness-value').textContent = isRainbow && brightness > 50 ? '50% 上限' : `${brightness}%`;
+      get('speed-value').textContent = strobeMode ? '官方固定' : speedLabel;
+      get('speed').disabled = strobeMode;
+      get('speed').setAttribute('aria-valuetext', strobeMode ? '官方固定速度' : speedLabel);
+      get('effect-guide').textContent = effect.value === 'flash' ? '同一個選定顏色反覆亮、滅。實體會快速閃爍，畫面預覽已放慢。'
+        : effect.value === 'party' ? '循環切換色相，中間熄一下；選白色時可能看不出換色。實體會快速閃爍，畫面預覽已放慢。'
+        : isRainbow ? '整支手燈連續換色，不插入熄燈。實體亮度上限 50%。'
+        : '官方 App 模式控制整支手燈；自訂分區仍只控制整個燈頭與握柄下四段。';
+      lamp.dataset.animation = mode === 'pulse' ? 'dimming' : mode;
       get('effect-name').textContent = lightOn ? effect.nextElementSibling.textContent : '已關燈';
-      get('color-code').textContent = isConcert ? '多色漸變' : fanColorSelected ? '紫紅應援色' : color.toUpperCase();
-      for (const button of colorButtons) button.setAttribute('aria-pressed', String(!isConcert && !fanColorSelected && button.dataset.color === color));
+      get('color-code').textContent = isMulticolor ? (effect.value === 'party' ? '多色閃爍' : '多色漸變') : fanColorSelected ? '紫紅應援色' : color.toUpperCase();
+      for (const button of colorButtons) button.setAttribute('aria-pressed', String(!isConcert && !isRainbow && !fanColorSelected && button.dataset.color === color));
       const duration = isConcert ? [2600, 2000, 1500, 1150, 850][speed - 1]
         : mode === 'burst' ? Math.max(1100, cycleMs) : cycleMs;
-      const key = lightOn ? [mode, color, brightness, mode === 'steady' ? 0 : duration, fanColorSelected].join('/') : mode;
+      const key = lightOn ? [mode, color, brightness, mode === 'steady' || strobeMode ? 0 : duration, fanColorSelected].join('/') : mode;
       if (previewEffect?.key !== key) {
         previewEffect = { key, mode, rgb: hexToRgb(color), brightness: outputBrightness,
-          duration, fanColor: fanColorSelected, startedAt: performance.now() };
+          duration, speed, fanColor: fanColorSelected, startedAt: performance.now() };
         updateZonedPreview();
       }
       queuePhysicalEffect(previewEffect);
@@ -869,6 +899,59 @@
       return rgb.map(channel => Math.ceil(channel * intensity));
     }
 
+    const appFrameMs = 70;
+    const appDynamicModes = new Set(['flash', 'party', 'pulse', 'rainbow']);
+
+    function rgbToHsv(rgb) {
+      const [r, g, b] = rgb.map(c => c / 255);
+      const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+      let hue = 0;
+      if (d) hue = (max === r ? (g - b) / d : max === g ? 2 + (b - r) / d : 4 + (r - g) / d) / 6;
+      return [(hue % 1 + 1) % 1, max ? d / max : 0, max];
+    }
+
+    function hsvToAppRgb(h, s, v) {
+      const hue = ((h % 1 + 1) % 1) * 6;
+      const x = v * s * (1 - Math.abs(hue % 2 - 1));
+      const c = v * s, m = v - c;
+      const palette = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]];
+      return palette[Math.floor(hue)].map(channel => Math.max(0, Math.min(255, Math.ceil((channel + m) * 255 - 1e-10))));
+    }
+
+    function makeAppModeRgb(effect, now) {
+      const rgb = scaleRgb(effect.rgb, effect.brightness);
+      const tick = Math.floor(Math.max(0, now - effect.startedAt) / appFrameMs);
+      const speed = [0, 2, 5, 8, 10][(effect.speed ?? 3) - 1] ?? 5;
+      if (effect.mode === 'flash') return tick % 2 ? [0, 0, 0] : rgb;
+      if (effect.mode === 'party') {
+        if (tick % 2) return [0, 0, 0];
+        const [h, s, v] = rgbToHsv(rgb);
+        return hsvToAppRgb(2 * h + (Math.floor(tick / 2) % 10) / 10, s, v);
+      }
+      if (effect.mode === 'pulse') {
+        const half = 40 - speed * 3;
+        const step = tick % (2 * half);
+        return scaleRgb(rgb, Math.abs(step - half) / half);
+      }
+      if (effect.mode === 'rainbow') {
+        const frames = 60 - speed * 3;
+        return hsvToAppRgb((tick % frames) / frames, 1, Math.min(.5, effect.brightness));
+      }
+      return rgb;
+    }
+
+    function renderAppModePreview(now) {
+      const effect = previewEffect;
+      if (!effect || !appDynamicModes.has(effect.mode)) return;
+      const animate = !reducedMotion.matches && effect.brightness > 0;
+      const rate = effect.mode === 'flash' || effect.mode === 'party' ? .35 : 1;
+      const t = animate ? effect.startedAt + (now - effect.startedAt) * rate : effect.startedAt;
+      const rgb = makeAppModeRgb(effect, t);
+      root.style.setProperty('--lamp', `rgb(${rgb.join(' ')})`);
+      root.style.setProperty('--glow', Number(rgb.some(Boolean)));
+      if (animate) previewAnimation = requestAnimationFrame(renderAppModePreview);
+    }
+
     function paletteColor(palette, phase) {
       const position = ((phase % 1 + 1) % 1) * palette.length;
       const index = Math.floor(position);
@@ -932,7 +1015,9 @@
       cancelAnimationFrame(previewAnimation);
       const zoned = previewEffect?.mode === 'concert' || previewEffect?.mode === 'burst';
       lamp.toggleAttribute('data-zoned', zoned);
-      if (zoned && !document.hidden && !get('lights').hidden) renderZonedPreview(performance.now());
+      if (document.hidden || get('lights').hidden) return;
+      if (zoned) renderZonedPreview(performance.now());
+      else if (appDynamicModes.has(previewEffect?.mode)) renderAppModePreview(performance.now());
     }
 
     function encodeHandle(colors) {
@@ -989,9 +1074,9 @@
       }
       if (mode === 'steady') return { head: rgb };
 
+      if (appDynamicModes.has(mode)) return { head: makeAppModeRgb(effect, performance.now()) };
       const phase = effectPhase(effect, performance.now());
       const breath = Math.abs(1 - 2 * phase);
-      if (mode === 'pulse') return { head: scaleRgb(rgb, breath) };
       if (mode === 'concert' || mode === 'burst') {
         const frame = makeZonedFrame(effect, phase, physicalHandlePositions);
         const headGlow = Math.max(frame.center.glow, ...frame.petals.map(petal => petal.glow));
@@ -1091,7 +1176,10 @@
         connection.sendingEffect = false;
         if (activeConnection === connection && connection.effect) {
           if (connection.effect !== effect) schedulePhysicalEffect(connection, 0);
-          else if (animated) schedulePhysicalEffect(connection, Math.max(15, 85 - (performance.now() - frameStartedAt)));
+          else if (animated) {
+            const frameMs = appDynamicModes.has(effect.mode) ? appFrameMs : 85;
+            schedulePhysicalEffect(connection, Math.max(15, frameMs - (performance.now() - frameStartedAt)));
+          }
           else if (!isPixelTest && !connection.batteryChecked && !get('device').hidden) schedulePhysicalEffect(connection, 0);
         }
       }
@@ -1251,6 +1339,46 @@
       updatePreview();
     });
     colorInput.addEventListener('input', () => setColor(colorInput.value));
+    function wireModeStrip(strip) {
+      let drag = null;
+      let suppressClick = false;
+      strip.addEventListener('pointerdown', event => {
+        if (event.pointerType !== 'mouse' || event.button !== 0) return;
+        suppressClick = false;
+        if (strip.scrollWidth <= strip.clientWidth + 1) return;
+        drag = { id: event.pointerId, x: event.clientX, left: strip.scrollLeft, moved: false };
+      });
+      strip.addEventListener('pointermove', event => {
+        if (event.pointerId !== drag?.id) return;
+        const distance = event.clientX - drag.x;
+        if (!drag.moved && Math.abs(distance) < 6) return;
+        if (!drag.moved) {
+          drag.moved = true;
+          suppressClick = true;
+          strip.setPointerCapture(event.pointerId);
+          strip.classList.add('is-dragging');
+        }
+        strip.scrollLeft = drag.left - distance;
+        event.preventDefault();
+      });
+      const stop = event => {
+        if (event.pointerId !== drag?.id) return;
+        drag = null;
+        strip.classList.remove('is-dragging');
+      };
+      strip.addEventListener('pointerup', stop);
+      strip.addEventListener('pointercancel', stop);
+      strip.addEventListener('lostpointercapture', stop);
+      strip.addEventListener('pointerleave', event => { if (!drag?.moved) stop(event); });
+      strip.addEventListener('click', event => {
+        if (!suppressClick || event.detail === 0) return;
+        suppressClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }, true);
+    }
+    get('effects').querySelectorAll('.modes').forEach(wireModeStrip);
+
     for (const id of ['brightness', 'speed', 'effects']) get(id).addEventListener('input', updatePreview);
     get('light-power').addEventListener('click', event => {
       lightOn = !lightOn;
