@@ -272,6 +272,13 @@
     .rows div:last-child { border: 0; }
     dd { margin: 0; text-align: end; color: var(--muted); }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .pixel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(46px, 1fr)); gap: 6px; margin-top: 10px; max-width: 500px; }
+    .pixel-grid .button { padding-inline: 4px; }
+    .pixel-grid .button[aria-pressed="true"] { border-color: var(--primary); color: var(--primary); background: var(--accent-soft); }
+    .pixel-more, .pixel-record { margin-top: 12px; }
+    .pixel-more summary { cursor: pointer; }
+    .pixel-record label { display: block; }
+    .pixel-record input { min-width: 0; flex: 1 1 200px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; }
     .test-report { display: block; width: 100%; min-height: 176px; margin-top: 12px; padding: 10px 12px; resize: vertical; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: 0.875rem/1.6 ui-monospace, Consolas, monospace; }
     .copy-status { align-self: center; min-width: 0; }
     @media (max-width: 1050px) { .control-grid { grid-template-columns: 1fr 1fr; } }
@@ -426,6 +433,26 @@
           <p class="note">Android 請使用 Chrome。iPhone 可在 Safari 啟用 beacio，或用 Bluefy 開啟網頁。</p>
         </div>
         <div class="card">
+          <div class="card-head">
+            <h2 id="pixel-title">實體手燈 18 格對照</h2>
+            <p id="pixel-help">按一個編號，手燈會先熄滅，再單獨送出該位置的青光。編號是封包位置，請記下實際亮在哪裡或沒亮。</p>
+          </div>
+          <div class="pixel-grid" id="pixel-grid" role="group" aria-labelledby="pixel-title" aria-describedby="pixel-help"></div>
+          <details class="pixel-more">
+            <summary>補測封包位置 19–21</summary>
+            <div class="pixel-grid" id="pixel-extra" role="group" aria-label="補測位置"></div>
+          </details>
+          <p class="note" id="pixel-status" role="status">請先在燈光控制連上第三代手燈。</p>
+          <form class="pixel-record" id="pixel-record" hidden>
+            <label for="pixel-observation">實際亮起位置</label>
+            <div class="actions">
+              <input id="pixel-observation" type="text" placeholder="例：握柄從底部數第 2 格，或沒亮" maxlength="80" required>
+              <button type="submit" class="button">記錄到測試結果</button>
+            </div>
+          </form>
+          <div class="actions"><button class="button" type="button" id="pixel-finish" disabled>結束測試，恢復燈效</button></div>
+        </div>
+        <div class="card">
           <h2 id="test-title">藍牙測試結果</h2>
           <textarea id="test-report" class="test-report" aria-labelledby="test-title" readonly spellcheck="false"></textarea>
           <div class="actions">
@@ -465,6 +492,23 @@
     const lightStickName = 'i-dle OFFICIAL LIGHT STICK V3';
     const lightControlUuid = '00000000-0000-1000-8000-00805f9b34fb';
     const packetPixelCount = 21;
+    const mainTestPixelCount = 18;
+    const pixelStatus = get('pixel-status');
+    const pixelRecord = get('pixel-record');
+    const pixelObservation = get('pixel-observation');
+    const pixelFinish = get('pixel-finish');
+    const pixelNotes = new Map();
+    const pixelButtons = Array.from({ length: packetPixelCount }, (_, index) => {
+      const slot = index + 1;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'button';
+      button.textContent = slot;
+      button.setAttribute('aria-label', `測試位置 ${slot}`);
+      button.addEventListener('click', () => startPixelTest(slot));
+      get(slot <= mainTestPixelCount ? 'pixel-grid' : 'pixel-extra').append(button);
+      return button;
+    });
     const previewHandlePositions = Array.from({ length: 8 }, (_, index) => index / 7);
     const physicalHandlePositions = previewHandlePositions.slice(0, 4);
     const concertHeadColors = ['#65ebe4', '#b6f59d', '#ffdea7', '#f4a1e2', '#b58fff', '#80a6ff'].map(hexToRgb);
@@ -492,6 +536,7 @@
       const selected = routeNames.includes(hash) ? hash : 'lights';
       for (const name of routeNames) get(name).hidden = name !== selected;
       updateZonedPreview();
+      if (selected !== 'device') finishPixelTest();
       if (selected === 'device' && activeConnection?.lightControl && !activeConnection.batteryChecked) {
         schedulePhysicalEffect(activeConnection, 0);
       }
@@ -641,6 +686,7 @@
       get('connect').textContent = isConnected ? '已連線' : lastDevice ? '重新連線' : '搜尋手燈';
       get('connect').disabled = isConnected;
       get('disconnect').disabled = !isConnected;
+      updatePixelControls();
     }
 
     function canRequestBluetooth() {
@@ -885,8 +931,43 @@
       return frame;
     }
 
+    function encodeTestPixel(slot) {
+      return encodeHandle(Array.from({ length: slot }, (_, index) => index === slot - 1 ? [0, 120, 150] : [0, 0, 0]));
+    }
+
+    function updatePixelControls() {
+      const connection = activeConnection;
+      const test = connection?.effect?.mode === 'pixel-test' ? connection.effect : null;
+      for (const [index, button] of pixelButtons.entries()) {
+        button.disabled = !connection?.lightControl;
+        button.setAttribute('aria-pressed', String(test?.slot === index + 1));
+      }
+      pixelFinish.disabled = !test;
+      pixelRecord.hidden = !test?.written;
+      if (!test) {
+        pixelStatus.textContent = connection?.lightControl ? '選一個編號開始測試。'
+          : connection ? '正在等待手燈的控燈服務。' : '請先在燈光控制連上第三代手燈。';
+      }
+    }
+
+    function startPixelTest(slot) {
+      if (!activeConnection?.lightControl) return;
+      queuePhysicalEffect({ mode: 'pixel-test', slot }, true);
+      pixelStatus.textContent = `正在傳送位置 ${slot} 的測試指令。`;
+      pixelObservation.value = pixelNotes.get(slot) || '';
+      updatePixelControls();
+    }
+
+    function finishPixelTest() {
+      if (activeConnection?.effect?.mode !== 'pixel-test') return;
+      queuePhysicalEffect(previewEffect, true);
+      updatePixelControls();
+      pixelStatus.textContent = '已結束逐格測試。可再選一個編號重新開始。';
+    }
+
     function makePhysicalFrame(effect) {
       const { mode, brightness } = effect;
+      if (mode === 'pixel-test') return { head: [0, 0, 0], handle: encodeTestPixel(effect.slot) };
       const rgb = scaleRgb(effect.rgb, brightness);
       if (brightness === 0) return { head: rgb };
       if (effect.fanColor) {
@@ -920,9 +1001,10 @@
         : characteristic.writeValue(packet);
     }
 
-    function queuePhysicalEffect(effect) {
+    function queuePhysicalEffect(effect, replace = false) {
       const connection = activeConnection;
-      if (!connection?.lightControl || connection.effect?.key === effect.key) return;
+      if (!connection?.lightControl) return;
+      if (!replace && (connection.effect?.mode === 'pixel-test' || connection.effect?.key === effect.key)) return;
       connection.effect = { ...effect, written: false };
       if (!connection.sendingEffect) schedulePhysicalEffect(connection, 0);
     }
@@ -936,9 +1018,10 @@
     async function sendPhysicalEffect(connection) {
       const effect = connection.effect;
       if (activeConnection !== connection || document.hidden || connection.sendingEffect || !effect) return;
-      const animated = effect.mode !== 'steady' && effect.brightness > 0;
-      const needsFrame = !effect.written || animated;
-      const needsBattery = !connection.batteryChecked && !get('device').hidden;
+      const isPixelTest = effect.mode === 'pixel-test';
+      const animated = !isPixelTest && effect.mode !== 'steady' && effect.brightness > 0;
+      const needsFrame = (!effect.written && !effect.failed) || animated;
+      const needsBattery = !isPixelTest && !connection.batteryChecked && !get('device').hidden;
       if (!needsFrame && !needsBattery) return;
 
       const frameStartedAt = performance.now();
@@ -949,7 +1032,7 @@
           const { head, handle } = makePhysicalFrame(effect);
           const headKey = head.join(',');
           const isCurrent = () => activeConnection === connection && !document.hidden && connection.effect === effect;
-          if (!handle || effect.mode === 'steady' || connection.headKey !== headKey) {
+          if (isPixelTest || !handle || effect.mode === 'steady' || connection.headKey !== headKey) {
             const packet = await encodeSolidColor(head);
             if (!isCurrent()) return;
             await writeLightPacket(characteristic, packet);
@@ -959,6 +1042,12 @@
           if (handle && isCurrent()) await writeLightPacket(characteristic, handle);
           if (!isCurrent()) return;
           effect.written = true;
+          if (isPixelTest) {
+            pixelStatus.textContent = `位置 ${effect.slot} 指令已送出。請看實體手燈，記錄實際位置或「沒亮」。`;
+            addTestStep(`逐格位置 ${effect.slot} 指令已獲 GATT 寫入回應。`);
+            updatePixelControls();
+            return;
+          }
           const label = effectNames[effect.mode];
           if (connection.reportedEffect !== effect.mode) addTestStep(`實體${label}指令已獲 GATT 寫入回應。`);
           connection.reportedEffect = effect.mode;
@@ -974,6 +1063,12 @@
         }
       } catch (error) {
         if (activeConnection !== connection || connection.effect !== effect) return;
+        if (isPixelTest) {
+          effect.failed = true;
+          pixelStatus.textContent = `位置 ${effect.slot} 寫入失敗。可再按一次重試。`;
+          addTestStep(`逐格位置 ${effect.slot} 指令寫入失敗。`, error);
+          return;
+        }
         connection.effect = null;
         connection.reportedEffect = null;
         lightStatus.textContent = '實體控燈寫入失敗。請切換燈效或調整亮度再試。';
@@ -983,7 +1078,7 @@
         if (activeConnection === connection && connection.effect) {
           if (connection.effect !== effect) schedulePhysicalEffect(connection, 0);
           else if (animated) schedulePhysicalEffect(connection, Math.max(15, 85 - (performance.now() - frameStartedAt)));
-          else if (!connection.batteryChecked && !get('device').hidden) schedulePhysicalEffect(connection, 0);
+          else if (!isPixelTest && !connection.batteryChecked && !get('device').hidden) schedulePhysicalEffect(connection, 0);
         }
       }
     }
@@ -993,6 +1088,7 @@
       if (connection.device.name !== lightStickName) {
         await readBattery(connection, server);
         if (activeConnection === connection) {
+          pixelStatus.textContent = '逐格測試支援 i-dle 第三代手燈。';
           lightStatus.textContent = '目前裝置可進行藍牙連線測試。實體控燈支援 i-dle 第三代手燈。';
         }
         return;
@@ -1004,9 +1100,11 @@
         if (activeConnection !== connection) return;
         if (!characteristic.properties.write) throw new Error('Control characteristic is not writable');
         connection.lightControl = characteristic;
+        updatePixelControls();
         updatePreview();
       } catch (error) {
         if (activeConnection !== connection) return;
+        pixelStatus.textContent = '已連線，但無法使用第三代手燈的控燈服務。';
         lightStatus.textContent = '藍牙已連線，但無法開啟手燈的控燈服務。請查看測試結果。';
         addTestStep('無法開啟實體控燈服務。', error);
       }
@@ -1139,10 +1237,21 @@
     get('connect').addEventListener('click', connect);
     get('disconnect').addEventListener('click', disconnect);
     get('copy-report').addEventListener('click', copyTestReport);
+    pixelFinish.addEventListener('click', finishPixelTest);
+    pixelRecord.addEventListener('submit', event => {
+      event.preventDefault();
+      const effect = activeConnection?.effect;
+      const observation = pixelObservation.value.trim();
+      if (effect?.mode !== 'pixel-test' || !effect.written || !observation) return;
+      pixelNotes.set(effect.slot, observation);
+      pixelStatus.textContent = `已記錄位置 ${effect.slot}：${observation}`;
+      addTestStep(`逐格位置 ${effect.slot} 實測：${observation}`);
+    });
     safariGuide.hidden = !isMobileSafari;
     safariGuide.open = isMobileSafari && !canRequestBluetooth();
     startTestReport();
     showRoute();
+    updatePixelControls();
     syncWheel(colorInput.value);
     updatePreview();
   </script>
