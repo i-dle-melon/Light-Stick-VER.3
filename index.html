@@ -140,7 +140,8 @@
     .connect-copy, .card-head { display: grid; gap: 8px; }
     .connect-copy p, .card-head p, .help { color: var(--muted); font-size: 0.875rem; }
     .text-link { width: fit-content; color: var(--primary); font-size: 0.875rem; text-decoration: underline; text-underline-offset: 3px; }
-    .connect-card .button { flex: 0 0 auto; }
+    .connect-actions { display: flex; flex-shrink: 0; gap: 8px; }
+    .connect-actions .button { white-space: nowrap; }
     .safari-guide { margin-block-end: 16px; border-inline-start: 4px solid var(--primary); background: var(--accent-soft); }
     .safari-guide summary { min-height: 32px; padding-block: 4px; cursor: pointer; font-weight: 700; }
     .safari-guide summary::marker, .safari-guide a { color: var(--primary); }
@@ -289,7 +290,8 @@
       .card { padding: 16px; }
       .control-grid { grid-template-columns: 1fr; gap: 12px; }
       .connect-card { flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
-      .connect-card .button { width: 100%; }
+      .connect-actions { width: 100%; }
+      .connect-actions .button { flex: 1; }
       .lamp-stage { min-height: 190px; margin-block: 12px 8px; }
       .lamp-head { width: 104px; height: 104px; }
       .lamp-handle { width: 22px; height: 110px; margin-top: -39px; }
@@ -331,7 +333,10 @@
             <p id="connect-help" role="status">長按上方按鈕約 3 秒，等藍燈閃爍後搜尋。</p>
             <a class="text-link" href="#device">查看藍牙測試結果</a>
           </div>
-          <button type="button" id="connect" class="button primary" aria-describedby="connect-help">搜尋手燈</button>
+          <div class="connect-actions">
+            <button type="button" id="light-power" class="button">關燈</button>
+            <button type="button" id="connect" class="button primary" aria-describedby="connect-help">搜尋手燈</button>
+          </div>
         </div>
         <details class="card safari-guide" id="safari-guide" hidden>
           <summary>Safari 藍牙設定｜只允許這個網站</summary>
@@ -452,6 +457,7 @@
     const fanHeadColor = '#a000ff';
     const fanHandleColors = ['#ff0000', '#ff0047', '#df00bd', '#a000ff'].map(hexToRgb);
     let fanColorSelected = false;
+    let lightOn = true;
     const safariGuide = get('safari-guide');
     const testReport = get('test-report');
     const lightStatus = get('light-status');
@@ -467,7 +473,7 @@
     const fireworkPetalDelays = [.063, .092, .092, .063, .032];
     let previewEffect;
     let previewAnimation;
-    const effectNames = { steady: '常亮', pulse: '呼吸', flow: '呼吸流光', burst: '煙花綻放', rotation: '旋轉', concert: '演唱會彩色' };
+    const effectNames = { off: '關燈', steady: '常亮', pulse: '呼吸', flow: '呼吸流光', burst: '煙花綻放', rotation: '旋轉', concert: '演唱會彩色' };
     const colorPacketKey = Uint8Array.of(33, 116, 81, 100, 115, 161, 245, 53, 16, 4, 161, 62, 107, 113, 106, 185);
     let colorPacketKeyPromise;
     const userAgent = navigator.userAgent;
@@ -583,7 +589,9 @@
       fanColorSelected = false;
       colorInput.value = color;
       syncWheel(colorInput.value, fromWheel);
-      if (lamp.dataset.animation === 'concert') get('effects').querySelector('input[value="steady"]').checked = true;
+      if (get('effects').querySelector('input[value="concert"]').checked) {
+        get('effects').querySelector('input[value="steady"]').checked = true;
+      }
       updatePreview();
     }
 
@@ -593,27 +601,28 @@
       const effect = get('effects').querySelector('input:checked');
       const color = colorInput.value;
       const isConcert = effect.value === 'concert';
+      const mode = lightOn ? effect.value : 'off';
+      const outputBrightness = lightOn ? brightness / 100 : 0;
       if (effect.value !== 'steady') fanColorSelected = false;
       lamp.dataset.fanColor = String(fanColorSelected);
       fanColorButton.setAttribute('aria-pressed', String(fanColorSelected));
       const speedLabel = ['很慢', '慢', '中', '快', '很快'][speed - 1];
       const cycleMs = 3400 - speed * 540;
       root.style.setProperty('--lamp', color);
-      root.style.setProperty('--glow', brightness / 100);
+      root.style.setProperty('--glow', outputBrightness);
       root.style.setProperty('--cycle', `${cycleMs}ms`);
       get('brightness-value').textContent = `${brightness}%`;
       get('speed-value').textContent = speedLabel;
       get('speed').setAttribute('aria-valuetext', speedLabel);
-      lamp.dataset.animation = effect.value;
-      get('effect-name').textContent = effect.nextElementSibling.textContent;
+      lamp.dataset.animation = mode;
+      get('effect-name').textContent = lightOn ? effect.nextElementSibling.textContent : '已關燈';
       get('color-code').textContent = isConcert ? '多色漸變' : fanColorSelected ? '紫紅應援色' : color.toUpperCase();
       for (const button of colorButtons) button.setAttribute('aria-pressed', String(!isConcert && !fanColorSelected && button.dataset.color === color));
-      const mode = effect.value;
       const duration = isConcert ? [2600, 2000, 1500, 1150, 850][speed - 1]
         : mode === 'burst' ? Math.max(1100, cycleMs) : cycleMs;
-      const key = [mode, color, brightness, mode === 'steady' ? 0 : duration, fanColorSelected].join('/');
+      const key = lightOn ? [mode, color, brightness, mode === 'steady' ? 0 : duration, fanColorSelected].join('/') : mode;
       if (previewEffect?.key !== key) {
-        previewEffect = { key, mode, rgb: hexToRgb(color), brightness: brightness / 100,
+        previewEffect = { key, mode, rgb: hexToRgb(color), brightness: outputBrightness,
           duration, fanColor: fanColorSelected, startedAt: performance.now() };
         updateZonedPreview();
       }
@@ -953,9 +962,10 @@
           const label = effectNames[effect.mode];
           if (connection.reportedEffect !== effect.mode) addTestStep(`實體${label}指令已獲 GATT 寫入回應。`);
           connection.reportedEffect = effect.mode;
-          const status = effect.mode === 'concert' || effect.mode === 'burst'
-            ? `已送出${label}的燈頭與握柄下四段指令。`
-            : `已送出實體手燈的${label}設定。`;
+          const status = effect.mode === 'off' ? '已送出實體手燈的關燈指令。'
+            : effect.mode === 'concert' || effect.mode === 'burst'
+              ? `已送出${label}的燈頭與握柄下四段指令。`
+              : `已送出實體手燈的${label}設定。`;
           if (lightStatus.textContent !== status) lightStatus.textContent = status;
         }
         if (needsBattery && !get('device').hidden && !connection.batteryChecked) {
@@ -1121,6 +1131,11 @@
     });
     colorInput.addEventListener('input', () => setColor(colorInput.value));
     for (const id of ['brightness', 'speed', 'effects']) get(id).addEventListener('input', updatePreview);
+    get('light-power').addEventListener('click', event => {
+      lightOn = !lightOn;
+      event.currentTarget.textContent = lightOn ? '關燈' : '開燈';
+      updatePreview();
+    });
     get('connect').addEventListener('click', connect);
     get('disconnect').addEventListener('click', disconnect);
     get('copy-report').addEventListener('click', copyTestReport);
