@@ -527,6 +527,7 @@
     ));
     let activeConnection = null;
     let lastDevice = null;
+    let grantedLightStick = null;
     let connectionPending = false;
     let automaticReconnectAvailable = false;
 
@@ -691,6 +692,17 @@
 
     function canRequestBluetooth() {
       return typeof navigator.bluetooth?.requestDevice === 'function';
+    }
+
+    async function loadGrantedLightStick() {
+      if (!window.isSecureContext || typeof navigator.bluetooth?.getDevices !== 'function') return;
+      try {
+        const devices = await navigator.bluetooth.getDevices();
+        const lightSticks = devices.filter(device => device.name === lightStickName && device.gatt);
+        grantedLightStick = lightSticks.length === 1 ? lightSticks[0] : null;
+      } catch {
+        // Browsers that restrict stored permissions can still open the Bluetooth chooser.
+      }
     }
 
     function startTestReport() {
@@ -1157,6 +1169,14 @@
         await reconnect();
         return;
       }
+      if (grantedLightStick) {
+        lastDevice = grantedLightStick;
+        grantedLightStick = null;
+        startTestReport();
+        addTestStep('使用這個網站先前已授權的第三代手燈。');
+        await reconnect();
+        return;
+      }
       const info = get('connect-help');
       startTestReport();
       if (!window.isSecureContext) {
@@ -1195,7 +1215,8 @@
           info.textContent = '藍牙權限尚未允許。請檢查 beacio 的藍牙與目前網站權限。';
           return;
         }
-        info.textContent = device ? '連線失敗，請重新讓手燈進入配對模式。' : '尚未選取裝置，可再搜尋一次。';
+        info.textContent = device ? '連線失敗，請重新讓手燈進入配對模式。'
+          : '尚未選取手燈。若清單沒有出現，請讓手燈閃藍燈後再搜尋。';
       } finally {
         connectionPending = false;
       }
@@ -1254,6 +1275,7 @@
     updatePixelControls();
     syncWheel(colorInput.value);
     updatePreview();
+    void loadGrantedLightStick();
   </script>
 </body>
 </html>
