@@ -435,7 +435,7 @@
         <div class="card">
           <div class="card-head">
             <h2 id="pixel-title">實體手燈 18 格對照</h2>
-            <p id="pixel-help">按一個編號，手燈會先熄滅，再單獨送出該位置的青光。編號是封包位置，請記下實際亮在哪裡或沒亮。</p>
+            <p id="pixel-help">測試時以低亮度紫光作底。每個編號指定一個封包位置變青色，請記下實際變青的位置，或記錄「沒變色」。</p>
           </div>
           <div class="pixel-grid" id="pixel-grid" role="group" aria-labelledby="pixel-title" aria-describedby="pixel-help"></div>
           <details class="pixel-more">
@@ -446,7 +446,7 @@
           <form class="pixel-record" id="pixel-record" hidden>
             <label for="pixel-observation">實際亮起位置</label>
             <div class="actions">
-              <input id="pixel-observation" type="text" placeholder="例：握柄從底部數第 2 格，或沒亮" maxlength="80" required>
+              <input id="pixel-observation" type="text" placeholder="例：握柄從底部數第 2 格，或沒變色" maxlength="80" required>
               <button type="submit" class="button">記錄到測試結果</button>
             </div>
           </form>
@@ -493,6 +493,7 @@
     const lightControlUuid = '00000000-0000-1000-8000-00805f9b34fb';
     const packetPixelCount = 21;
     const mainTestPixelCount = 18;
+    const pixelTestReference = [42, 0, 64];
     const pixelStatus = get('pixel-status');
     const pixelRecord = get('pixel-record');
     const pixelObservation = get('pixel-observation');
@@ -944,7 +945,8 @@
     }
 
     function encodeTestPixel(slot) {
-      return encodeHandle(Array.from({ length: slot }, (_, index) => index === slot - 1 ? [0, 120, 150] : [0, 0, 0]));
+      return encodeHandle(Array.from({ length: packetPixelCount }, (_, index) =>
+        index === slot - 1 ? [0, 120, 150] : pixelTestReference));
     }
 
     function updatePixelControls() {
@@ -979,7 +981,7 @@
 
     function makePhysicalFrame(effect) {
       const { mode, brightness } = effect;
-      if (mode === 'pixel-test') return { head: [0, 0, 0], handle: encodeTestPixel(effect.slot) };
+      if (mode === 'pixel-test') return { head: pixelTestReference, handle: encodeTestPixel(effect.slot) };
       const rgb = scaleRgb(effect.rgb, brightness);
       if (brightness === 0) return { head: rgb };
       if (effect.fanColor) {
@@ -1055,7 +1057,7 @@
           if (!isCurrent()) return;
           effect.written = true;
           if (isPixelTest) {
-            pixelStatus.textContent = `位置 ${effect.slot} 指令已送出。請看實體手燈，記錄實際位置或「沒亮」。`;
+            pixelStatus.textContent = `位置 ${effect.slot} 指令已送出，藍牙仍連線。請記錄哪裡變青，或「沒變色」。`;
             addTestStep(`逐格位置 ${effect.slot} 指令已獲 GATT 寫入回應。`);
             updatePixelControls();
             return;
