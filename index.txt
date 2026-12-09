@@ -477,6 +477,9 @@
       if (hash === 'main') return;
       const selected = routeNames.includes(hash) ? hash : 'lights';
       for (const name of routeNames) get(name).hidden = name !== selected;
+      if (selected === 'device' && activeConnection?.lightControl && !activeConnection.batteryChecked) {
+        schedulePhysicalEffect(activeConnection, 0);
+      }
       for (const link of routeLinks) {
         if (link.dataset.route === selected) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
@@ -790,30 +793,36 @@
     async function sendPhysicalEffect(connection) {
       const effect = connection.effect;
       if (activeConnection !== connection || document.hidden || connection.sendingEffect || !effect) return;
-      if (effect.written && (effect.mode === 'steady' || effect.brightness === 0)) return;
+      const animated = effect.mode !== 'steady' && effect.brightness > 0;
+      const needsFrame = !effect.written || animated;
+      const needsBattery = !connection.batteryChecked && !get('device').hidden;
+      if (!needsFrame && !needsBattery) return;
 
+      const frameStartedAt = performance.now();
       connection.sendingEffect = true;
+      const characteristic = connection.lightControl;
       try {
-        const { head, handle } = makePhysicalFrame(effect);
-        const characteristic = connection.lightControl;
-        const headKey = head.join(',');
-        const isCurrent = () => activeConnection === connection && !document.hidden && connection.effect === effect;
-        if (!handle || effect.mode === 'steady' || connection.headKey !== headKey) {
-          const packet = await encodeSolidColor(head);
+        if (needsFrame) {
+          const { head, handle } = makePhysicalFrame(effect);
+          const headKey = head.join(',');
+          const isCurrent = () => activeConnection === connection && !document.hidden && connection.effect === effect;
+          if (!handle || effect.mode === 'steady' || connection.headKey !== headKey) {
+            const packet = await encodeSolidColor(head);
+            if (!isCurrent()) return;
+            await writeLightPacket(characteristic, packet);
+            connection.headKey = headKey;
+          }
+          // The full-color write also sets the handle, so apply the calibrated zones after it.
+          if (handle && isCurrent()) await writeLightPacket(characteristic, handle);
           if (!isCurrent()) return;
-          await writeLightPacket(characteristic, packet);
-          connection.headKey = headKey;
+          effect.written = true;
+          const label = effectNames[effect.mode];
+          if (connection.reportedEffect !== effect.mode) addTestStep(`實體${label}指令已獲 GATT 寫入回應。`);
+          connection.reportedEffect = effect.mode;
+          const status = `已送出實體手燈的${label}設定。`;
+          if (lightStatus.textContent !== status) lightStatus.textContent = status;
         }
-        // The full-color write also sets the handle, so apply the calibrated zones after it.
-        if (handle && isCurrent()) await writeLightPacket(characteristic, handle);
-        if (!isCurrent()) return;
-        effect.written = true;
-        const label = effectNames[effect.mode];
-        if (connection.reportedEffect !== effect.mode) addTestStep(`實體${label}指令已獲 GATT 寫入回應。`);
-        connection.reportedEffect = effect.mode;
-        const status = `已送出實體手燈的${label}設定。`;
-        if (lightStatus.textContent !== status) lightStatus.textContent = status;
-        if (!connection.batteryChecked) {
+        if (needsBattery && !get('device').hidden && !connection.batteryChecked) {
           connection.batteryChecked = true;
           await readV3Battery(connection, characteristic);
         }
@@ -827,7 +836,8 @@
         connection.sendingEffect = false;
         if (activeConnection === connection && connection.effect) {
           if (connection.effect !== effect) schedulePhysicalEffect(connection, 0);
-          else if (effect.mode !== 'steady' && effect.brightness > 0) schedulePhysicalEffect(connection, 85);
+          else if (animated) schedulePhysicalEffect(connection, Math.max(15, 85 - (performance.now() - frameStartedAt)));
+          else if (!connection.batteryChecked && !get('device').hidden) schedulePhysicalEffect(connection, 0);
         }
       }
     }
