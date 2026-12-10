@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><title>i-dle 三代手燈｜13＋8 分組測試</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#181423;color:#f6f2ff;font:16px/1.6 system-ui,sans-serif}main{width:min(40rem,100% - 2rem);margin:2rem auto}h1{font-size:clamp(1.55rem,6vw,2.2rem);line-height:1.25}h2{margin:0 0 .55rem;font-size:1.18rem}.card{margin:1rem 0;padding:1rem;border:1px solid #514466;border-radius:14px;background:#251f34}p,ol{margin:.6rem 0;color:#d9d1e9}.actions{display:flex;flex-wrap:wrap;gap:.55rem}button{min-height:44px;padding:.45rem .8rem;border:1px solid #9573c4;border-radius:10px;background:#3c2b57;color:#fff;font:inherit;cursor:pointer}button:disabled{opacity:.48;cursor:default}button:focus-visible,textarea:focus-visible{outline:2px solid #ceafff;outline-offset:2px}textarea{display:block;width:100%;min-height:5rem;margin:.3rem 0 .75rem;padding:.55rem;border:1px solid #685776;border-radius:8px;background:#191525;color:#fff;font:inherit}#trace{min-height:7rem;font-family:monospace}#status{font-weight:700}.note{font-size:.9rem}
+</style></head><body><main>
+<h1>i-dle 第三代手燈<br>13＋8 分組測試</h1>
+<p>只測實體手燈，不畫模擬燈效。NiziU 的分組是線索，不是 i-dle 的實體燈格對照。</p>
+<section class="card"><h2>1. 只連線，不送指令</h2>
+<p>先關閉官方 App 和其他手燈控制頁。讓手燈閃藍燈後按「搜尋手燈」。連上後，可先短按實體鍵一次，觀察按鍵是否仍有效。</p>
+<div class="actions"><button id="connect">搜尋手燈</button><button id="disconnect" disabled>中斷連線</button></div>
+<p id="status" role="status" aria-live="polite">尚未連線。</p>
+<label for="buttonNote">連線後、送出測試前：實體按鍵反應（選填）</label><textarea id="buttonNote" placeholder="例如：短按沒反應／會切換燈效"></textarea>
+</section>
+<section class="card"><h2>2. 橘色基準 → A → 橘色基準 → B</h2>
+<div class="actions"><button data-test="base" disabled>整支橘色基準</button><button data-test="a" disabled>A：前 13 槽青色</button><button data-test="b" disabled>B：後 8 槽青色</button></div>
+<p class="note">A、B 各只送 3 次相同的低亮度指令，另一組填黑；不會循環。每組都從同樣的橘色開始。只要記下握柄下四格、上四格、五瓣各自的反應。寫入成功不等於手燈亮起。</p>
+<label for="aNote">A 組看到的變化</label><textarea id="aNote" placeholder="下四格：／上四格：／五瓣："></textarea>
+<label for="bNote">B 組看到的變化</label><textarea id="bNote" placeholder="下四格：／上四格：／五瓣："></textarea>
+</section>
+<section class="card"><h2>3. 回傳測試結果</h2>
+<label for="trace">傳送紀錄</label><textarea id="trace" readonly></textarea>
+<div class="actions"><button id="copy">複製紀錄與觀察</button><button id="save">下載 TXT</button></div>
+<p id="copyStatus" role="status"></p>
+</section>
+<p class="note">需要支援 Web Bluetooth 的瀏覽器及安全網址。iPhone 可用已設定 beacio 的 Safari，或支援 Web Bluetooth 的瀏覽器。結束後請按「中斷連線」；不更新韌體、不讀電量、不修改座位資料。</p>
+</main><script>
+'use strict';
+const el=id=>document.getElementById(id);
+const deviceName='i-dle OFFICIAL LIGHT STICK V3';
+const uuid='00000000-0000-1000-8000-00805f9b34fb';
+const baseline=[88,30,0], cyan=[0,48,62];
+const labels={base:'整支橘色基準',a:'A（槽 1–13）',b:'B（槽 14–21）'};
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const testButtons=[...document.querySelectorAll('[data-test]')];
+let connection=null, connecting=false, running=false, run=0;
+const colorPacketKey = Uint8Array.of(33, 116, 81, 100, 115, 161, 245, 53, 16, 4, 161, 62, 107, 113, 106, 185);
+function groupFrame(group){
+ if(group!=='a'&&group!=='b')throw new RangeError('invalid group');
+ const frame=new Uint8Array(88);
+ frame.set([0x82,0x02]);frame[87]=0xff;
+ for(let i=0;i<21;i++)if(group==='a'?i<13:i>=13)frame.set(cyan,2+4*i);
+ return frame;
+}
+async function baseFrame(){
+ const key=await crypto.subtle.importKey('raw',colorPacketKey,'AES-CBC',false,['encrypt']);
+ const payload=Uint8Array.of(0x82,0x01,...baseline,0,0,0,0,0,0xfd,0x47,0x52,0x41,0x56,0x45);
+ const encrypted=await crypto.subtle.encrypt({name:'AES-CBC',iv:new Uint8Array(16)},key,payload);
+ return new Uint8Array(encrypted,0,16);
+}
+function status(msg){el('status').textContent=msg}
+function log(msg){el('trace').value+=new Date().toLocaleTimeString('zh-TW',{hour12:false})+' '+msg+'\n';el('trace').scrollTop=el('trace').scrollHeight}
+function sync(){
+ el('connect').disabled=connecting||!!connection;
+ el('disconnect').disabled=!connection;
+ for(const b of testButtons)b.disabled=!connection||running||document.hidden;
+}
+function writer(c){
+ if(c.properties?.writeWithoutResponse&&typeof c.writeValueWithoutResponse==='function')return {label:'無回應寫入',send:b=>c.writeValueWithoutResponse(b)};
+ if(c.properties?.write&&typeof c.writeValueWithResponse==='function')return {label:'有回應寫入',send:b=>c.writeValueWithResponse(b)};
+ if(c.properties?.write&&typeof c.writeValue==='function')return {label:'相容模式寫入',send:b=>c.writeValue(b)};
+ throw new Error('手燈沒有可用的控燈寫入方式');
+}
+function disconnect(){
+ run++;
+ const old=connection;connection=null;
+ if(old?.device.gatt.connected)old.device.gatt.disconnect();
+ if(old){status('已中斷連線。');log('已中斷連線。');}
+ sync();
+}
+async function connect(){
+ if(connection||connecting)return;
+ if(!window.isSecureContext||typeof navigator.bluetooth?.requestDevice!=='function'){
+  status('目前網頁無法使用藍牙，請用支援的瀏覽器從 HTTPS 或 localhost 開啟。');return;
+ }
+ let device;
+ connecting=true;sync();status('請選擇 i-dle 第三代手燈。');
+ try{
+  device=await navigator.bluetooth.requestDevice({filters:[{name:deviceName}],optionalServices:[uuid]});
+  if(device.name!==deviceName)throw new Error('不是指定的 i-dle 第三代手燈');
+  const server=await device.gatt.connect();
+  const service=await server.getPrimaryService(uuid);
+  const char=await service.getCharacteristic(uuid);
+  const io=writer(char);
+  connection={device,io};
+  device.addEventListener('gattserverdisconnected',()=>{
+   if(connection?.device!==device)return;
+   run++;connection=null;status('手燈已斷線。');log('手燈已斷線。');sync();
+  },{once:true});
+  status('已連線，尚未寫入任何指令。');
+  log('連線成功，沒有自動寫入。寫入方式：'+io.label+'。');
+ }catch(e){
+  if(device?.gatt?.connected)device.gatt.disconnect();
+  status('連線未完成：'+(e.message||e.name));log('連線未完成：'+(e.message||e.name));
+ }finally{connecting=false;sync()}
+}
+async function send(kind){
+ if(running||!connection||document.hidden||!Object.hasOwn(labels,kind))return;
+ const ctx=connection, token=++run;running=true;sync();
+ const active=()=>token===run&&connection===ctx&&ctx.device.gatt.connected&&!document.hidden;
+ try{
+  const bytes=kind==='base'?await baseFrame():groupFrame(kind);
+  const times=kind==='base'?1:3;
+  for(let i=0;i<times;i++){
+   if(!active())return;
+   await ctx.io.send(bytes);
+   log(labels[kind]+'：已提交 '+bytes.length+' bytes（'+(i+1)+'/'+times+'，'+ctx.io.label+'）');
+   if(i+1<times)await wait(160);
+  }
+  if(active())status(labels[kind]+'已送出，請以目視結果為準。');
+ }catch(e){
+  if(active()){status(labels[kind]+'寫入失敗。');log(labels[kind]+'寫入失敗：'+(e.message||e.name));}
+ }finally{running=false;sync()}
+}
+function report(){
+ return ['i-dle 三代手燈｜13＋8 分組測試','連線後實體按鍵：'+el('buttonNote').value,'A 組：'+el('aNote').value,'B 組：'+el('bNote').value,'','傳送紀錄：',el('trace').value].join('\n');
+}
+el('connect').addEventListener('click',connect);el('disconnect').addEventListener('click',disconnect);
+for(const b of testButtons)b.addEventListener('click',()=>send(b.dataset.test));
+document.addEventListener('visibilitychange',()=>{if(document.hidden){run++;if(running)log('畫面離開前景，停止剩餘傳送。');}sync()});
+window.addEventListener('pagehide',disconnect);
+el('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(report());el('copyStatus').textContent='已複製。'}catch{el('copyStatus').textContent='無法存取剪貼簿，請改用下載 TXT。'}});
+el('save').addEventListener('click',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([report()],{type:'text/plain;charset=utf-8'}));a.download='i-dle-13plus8-result.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)});
+sync();
+</script></body></html>
