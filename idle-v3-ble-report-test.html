@@ -1,0 +1,47 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>i-dle 三代手燈｜底鍵回報測試</title>
+<style>
+:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#171222;color:#f5efff}body{margin:auto;padding:24px 16px;max-width:700px}h1{font-size:1.55rem;line-height:1.25}h2{font-size:1.05rem}section{margin-block:16px;padding:16px;border:1px solid #584872;border-radius:14px;background:#241b33}.buttons{display:flex;flex-wrap:wrap;gap:10px}button{font:inherit;font-weight:650;border:1px solid #917bae;border-radius:9px;padding:9px 12px;background:#503872;color:#fff;min-height:44px;cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible{outline:2px solid #e4c9ff;outline-offset:3px}pre{padding:12px;background:#171222;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto}p,ol{margin:.6em 0}.muted{color:#d8c9e9}
+</style>
+<main><h1>i-dle 三代手燈｜底鍵回報測試</h1><p>只訂閱手燈主動回傳的藍牙資料，不送控燈指令。不連外、不上傳紀錄。</p>
+<section><h2>連線狀態</h2><p id="status" role="status">尚未連線</p><div class="buttons"><button id="connect">連線並訂閱</button><button id="disconnect" disabled>中斷連線</button></div></section>
+<section><h2>比較底鍵前後</h2><ol><li>手燈進入配對，點「連線並訂閱」。</li><li>點「背景對照」，五秒內不要按實體鍵。</li><li>點「標記短按」後立即短按實體底鍵一次；需要比對長按時，再點「標記長按」後長按實體底鍵約 1.5 秒。</li></ol>
+<div class="buttons"><button id="baseline" disabled>背景對照</button><button id="short" disabled>標記短按</button><button id="long" disabled>標記長按</button></div>
+<p id="result" role="status" class="muted">等待測試。</p></section>
+<section><h2>回報紀錄</h2><pre id="log" tabindex="0" aria-label="藍牙回報紀錄"></pre><button id="save" disabled>下載 TXT 紀錄</button></section></main>
+<script>
+'use strict';
+const UUID='00000000-0000-1000-8000-00805f9b34fb';
+const MODEL='i-dle OFFICIAL LIGHT STICK V3';
+const $=id=>document.getElementById(id);
+const records=[]; let device=null, characteristic=null, busy=false, ready=false, capture=null, generation=0;
+function add(s){const time=new Date().toISOString().slice(11,23)+' UTC';records.push(time+' '+s);if(records.length>500)records.shift();$('log').textContent=records.join('\n');$('log').scrollTop=$('log').scrollHeight;$('save').disabled=false;}
+function ui(){$('connect').disabled=busy||ready||!navigator.bluetooth||!isSecureContext;$('disconnect').disabled=!ready;for(const id of ['baseline','short','long'])$(id).disabled=!ready||!!capture;}
+function status(s){$('status').textContent=s;}
+function finish(completed){const c=capture;if(!c)return;clearTimeout(c.timer);capture=null;const s=c.label+'：'+(completed?'5 秒內收到 '+c.count+' 筆回報':'中止（不列入結果）');$('result').textContent=s;add(s);ui();}
+function onValue(e){if(e.target!==characteristic||!e.target.value)return;const v=e.target.value;
+let bytes=[];for(let i=0;i<v.byteLength;i++)bytes.push(v.getUint8(i).toString(16).padStart(2,'0').toUpperCase());
+if(capture)capture.count++;add('['+(capture?.label??'窗口外')+'] 手燈 → 手機 '+v.byteLength+' bytes：'+bytes.join(' '));}
+function reset(reason){++generation;const d=device,c=characteristic;device=null;characteristic=null;busy=false;ready=false;
+if(d)d.removeEventListener('gattserverdisconnected',onDisconnect);
+if(c)c.removeEventListener('characteristicvaluechanged',onValue);
+if(d?.gatt?.connected)d.gatt.disconnect();if(capture)finish(false);status(reason);add(reason);ui();}
+function onDisconnect(e){if(e.target===device)reset('手燈已中斷連線。');}
+async function connect(){if(busy||ready)return;busy=true;let g=++generation;ui();status('正在等你選擇手燈…');
+try{const d=await navigator.bluetooth.requestDevice({filters:[{name:MODEL}],optionalServices:[UUID]});
+if(g!==generation)return;device=d;d.addEventListener('gattserverdisconnected',onDisconnect);
+const server=await d.gatt.connect();if(g!==generation)return;
+const service=await server.getPrimaryService(UUID);if(g!==generation)return;
+const c=await service.getCharacteristic(UUID);if(g!==generation)return;
+if(!c.properties.indicate&&!c.properties.notify)throw new Error('這個特徵值未提供回報訂閱');
+characteristic=c;c.addEventListener('characteristicvaluechanged',onValue);
+await c.startNotifications();if(g!==generation)return;
+ready=true;busy=false;status('已連線，回報訂閱成功。');add('回報訂閱成功（'+(c.properties.indicate&&c.properties.notify?'支援 Indicate / Notify':c.properties.indicate?'Indicate':'Notify')+'）；未送出控燈指令。');ui();
+}catch(e){if(g===generation)reset('未能完成連線或訂閱：'+(e?.message||e?.name||'未知原因'));}}
+function mark(label){if(!ready||capture)return;const c={label,count:0,timer:null};capture=c;add('開始 '+label+'，觀察 5 秒。');$('result').textContent=label+'：記錄中…';c.timer=setTimeout(()=>finish(true),5000);ui();}
+$('connect').onclick=connect;$('disconnect').onclick=()=>reset('你已中斷連線。');
+$('baseline').onclick=()=>mark('背景對照');$('short').onclick=()=>mark('底鍵短按');$('long').onclick=()=>mark('底鍵長按');
+$('save').onclick=()=>{const u=URL.createObjectURL(new Blob([records.join('\n')+'\n'],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='idle-v3-ble-report.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&capture)finish(false);});
+if(!isSecureContext||!navigator.bluetooth)status('此開啟方式無法使用 Web Bluetooth。用 Android Chrome 或相容的電腦 Chrome / Edge 開啟測試頁。');
+ui();
+</script></html>
