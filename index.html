@@ -276,6 +276,7 @@
       box-shadow: 0 3px 8px #0002;
     }
     .mode-disc svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .mode-disc[data-symbol]::before { content: attr(data-symbol); font-size: 1.5rem; }
     .modes input:checked + .mode-option { color: var(--text); }
     .modes input:checked + .mode-option .mode-disc { background: #661099; border-color: #661099; color: #fff; box-shadow: 0 3px 10px #66109955; }
     .modes input:focus-visible + .mode-option .mode-disc { outline: 2px solid var(--primary); outline-offset: 3px; }
@@ -434,7 +435,18 @@
                     <label><input type="radio" name="effect" value="burst"><span class="mode-option"><span class="mode-disc" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 2v5m0 10v5M2 12h5m10 0h5M5 5l3.5 3.5m7 7L19 19m0-14-3.5 3.5m-7 7L5 19"/><circle cx="12" cy="12" r="2"/></svg></span><span>煙花綻放</span></span></label>
                     <label><input type="radio" name="effect" value="rotation"><span class="mode-option"><span class="mode-disc" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M20 12a8 8 0 1 1-2.5-5.8L20 9M20 4v5h-5"/></svg></span><span>旋轉</span></span></label>
                     <label><input type="radio" name="effect" value="concert"><span class="mode-option"><span class="mode-disc" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3 17a9 9 0 0 1 18 0M6 17a6 6 0 0 1 12 0m-9 0a3 3 0 0 1 6 0"/></svg></span><span>演唱會彩色</span></span></label>
+                    <label><input type="radio" name="effect" value="motion-rainbow"><span class="mode-option"><span class="mode-disc" data-symbol="◉" aria-hidden="true"></span><span>動作彩虹</span></span></label>
+                    <label><input type="radio" name="effect" value="motion-shake"><span class="mode-option"><span class="mode-disc" data-symbol="≈" aria-hidden="true"></span><span>搖動</span></span></label>
+                    <label><input type="radio" name="effect" value="motion-spark"><span class="mode-option"><span class="mode-disc" data-symbol="✦" aria-hidden="true"></span><span>火花</span></span></label>
                   </div>
+                </div>
+                <div id="motion-controls" hidden>
+                  <div class="actions">
+                    <button class="button" type="button" id="enable-motion">啟用手機動作</button>
+                    <button class="button" type="button" id="test-motion">測試一次</button>
+                    <button class="button" type="button" id="test-slow-spark" hidden>慢速測試（3 倍時間）</button>
+                  </div>
+                  <p class="help" id="motion-status" role="status"></p>
                 </div>
                 <p class="help" id="effect-guide">官方 App 模式控制整支手燈；自訂分區仍只控制整個燈頭與握柄下四段。</p>
               </fieldset>
@@ -537,13 +549,19 @@
     });
     const previewHandlePositions = Array.from({ length: 8 }, (_, index) => index / 7);
     const physicalHandlePositions = previewHandlePositions.slice(0, 4);
+    const smoothHandleModes = new Set(['flow', 'rotation', 'concert']);
     const concertHeadColors = ['#65ebe4', '#b6f59d', '#ffdea7', '#f4a1e2', '#b58fff', '#80a6ff'].map(hexToRgb);
     const concertHandleColors = ['#48e6f7', '#8ab6ff', '#de7aef', '#956aff'].map(hexToRgb);
     const concertPetalPhases = [1, 2, 3, 4, 5].map(index => index / concertHeadColors.length);
+    const fireworkBloomStart = .50;
     const fireworkPetalDelays = [.063, .092, .092, .063, .032];
+    const motionDurations = { 'motion-rainbow': 1550, 'motion-shake': 650, 'motion-spark': 1400 };
+    const motionStatus = get('motion-status');
+    let motionPermission = 'idle';
+    let phoneMoving = false;
     let previewEffect;
     let previewAnimation;
-    const effectNames = { off: '關燈', steady: '常亮', flash: '閃爍', pulse: '呼吸', party: '派對', rainbow: '彩虹', flow: '呼吸流光', burst: '煙花綻放', rotation: '旋轉', concert: '演唱會彩色' };
+    const effectNames = { off: '關燈', steady: '常亮', flash: '閃爍', pulse: '呼吸', party: '派對', rainbow: '彩虹', flow: '呼吸流光', burst: '煙花綻放', rotation: '旋轉', concert: '演唱會彩色', 'motion-rainbow': '動作彩虹', 'motion-shake': '搖動', 'motion-spark': '火花' };
     const colorPacketKey = Uint8Array.of(33, 116, 81, 100, 115, 161, 245, 53, 16, 4, 161, 62, 107, 113, 106, 185);
     let colorPacketKeyPromise;
     const userAgent = navigator.userAgent;
@@ -674,8 +692,10 @@
       const color = colorInput.value;
       const isConcert = effect.value === 'concert';
       const isRainbow = effect.value === 'rainbow';
+      const isMotion = Object.hasOwn(motionDurations, effect.value);
+      const isSmoothHandle = smoothHandleModes.has(effect.value);
       const strobeMode = effect.value === 'flash' || effect.value === 'party';
-      const isMulticolor = isConcert || isRainbow || effect.value === 'party';
+      const isMulticolor = isConcert || isRainbow || effect.value === 'party' || effect.value === 'motion-rainbow';
       const mode = lightOn ? effect.value : 'off';
       const outputBrightness = lightOn ? brightness / 100 : 0;
       if (effect.value !== 'steady') fanColorSelected = false;
@@ -683,9 +703,13 @@
       fanColorButton.setAttribute('aria-pressed', String(fanColorSelected));
       const speedLabel = ['很慢', '慢', '中', '快', '很快'][speed - 1];
       const cycleMs = 3400 - speed * 540;
+      const duration = isConcert ? [3200, 2650, 2250, 1800, 1400][speed - 1]
+        : isSmoothHandle ? cycleMs + 650
+        : isMotion ? motionDurations[effect.value] * [1.6, 1.25, 1, .85, .7][speed - 1]
+        : mode === 'burst' ? Math.max(1100, cycleMs) : cycleMs;
       root.style.setProperty('--lamp', color);
       root.style.setProperty('--glow', outputBrightness);
-      root.style.setProperty('--cycle', `${cycleMs}ms`);
+      root.style.setProperty('--cycle', `${isSmoothHandle ? duration : cycleMs}ms`);
       get('brightness-value').textContent = isRainbow && brightness > 50 ? '50% 上限' : `${brightness}%`;
       get('speed-value').textContent = strobeMode ? '官方固定' : speedLabel;
       get('speed').disabled = strobeMode;
@@ -693,19 +717,23 @@
       get('effect-guide').textContent = effect.value === 'flash' ? '同一個選定顏色反覆亮、滅。實體會快速閃爍，畫面預覽已放慢。'
         : effect.value === 'party' ? '循環切換色相，中間熄一下；選白色時可能看不出換色。實體會快速閃爍，畫面預覽已放慢。'
         : isRainbow ? '整支手燈連續換色，不插入熄燈。實體亮度上限 50%。'
+        : isMotion ? '搖動手機或按測試鍵播放一次，播完恢復選定顏色。實體可分控握柄下四段，燈頭和握柄上半部一起換色。'
+        : isSmoothHandle ? '實體燈頭與握柄上半部維持常亮，握柄下四格平滑播放燈效。'
         : '官方 App 模式控制整支手燈；自訂分區仍只控制整個燈頭與握柄下四段。';
+      get('motion-controls').hidden = !isMotion;
+      get('test-slow-spark').hidden = effect.value !== 'motion-spark';
+      get('test-motion').disabled = get('test-slow-spark').disabled = outputBrightness === 0;
       lamp.dataset.animation = mode === 'pulse' ? 'dimming' : mode;
       get('effect-name').textContent = lightOn ? effect.nextElementSibling.textContent : '已關燈';
       get('color-code').textContent = isMulticolor ? (effect.value === 'party' ? '多色閃爍' : '多色漸變') : fanColorSelected ? '紫紅應援色' : color.toUpperCase();
-      for (const button of colorButtons) button.setAttribute('aria-pressed', String(!isConcert && !isRainbow && !fanColorSelected && button.dataset.color === color));
-      const duration = isConcert ? [2600, 2000, 1500, 1150, 850][speed - 1]
-        : mode === 'burst' ? Math.max(1100, cycleMs) : cycleMs;
+      for (const button of colorButtons) button.setAttribute('aria-pressed', String(!isConcert && !isRainbow && effect.value !== 'motion-rainbow' && !fanColorSelected && button.dataset.color === color));
       const key = lightOn ? [mode, color, brightness, mode === 'steady' || strobeMode ? 0 : duration, fanColorSelected].join('/') : mode;
       if (previewEffect?.key !== key) {
         previewEffect = { key, mode, rgb: hexToRgb(color), brightness: outputBrightness,
           duration, speed, fanColor: fanColorSelected, startedAt: performance.now() };
         updateZonedPreview();
       }
+      if (isMotion) updateMotionStatus(motionProgress(previewEffect, performance.now()));
       queuePhysicalEffect(previewEffect);
     }
 
@@ -967,6 +995,72 @@
       return (Math.max(0, now - effect.startedAt) % effect.duration) / effect.duration;
     }
 
+    function motionProgress(effect, now) {
+      if (effect.motionStartedAt === undefined) return 1;
+      return Math.min(1, Math.max(0, now - effect.motionStartedAt) / effect.motionDuration);
+    }
+
+    function updateMotionStatus(phase) {
+      const effect = previewEffect;
+      let status = '';
+      if (!effect.brightness) status = '請先開燈並調高亮度。';
+      else if (phase < 1 && effect.mode === 'motion-spark') {
+        status = phase <= fireworkBloomStart ? '握柄由下往上'
+          : phase <= fireworkBloomStart + Math.min(...fireworkPetalDelays) ? '中心起亮'
+          : phase < .75 ? '花瓣綻放' : '逐步收光';
+      } else if (phase < 1) status = '播放中…';
+      else if (motionPermission === 'unavailable') status = '此瀏覽器未提供手機動作感應，仍可按測試鍵。';
+      else if (motionPermission === 'denied') status = '未取得動作感應權限，仍可按測試鍵。';
+      else if (motionPermission === 'pending') status = '正在等待動作感應權限。';
+      else if (effect.motionStartedAt !== undefined) status = '播放完成，可以再測一次。';
+      else if (motionPermission === 'enabled') status = '搖一下手機或按測試鍵開始。';
+      if (motionStatus.textContent !== status) motionStatus.textContent = status;
+    }
+
+    function playMotion(slow = false) {
+      const effect = previewEffect;
+      if (document.hidden || get('lights').hidden || !Object.hasOwn(motionDurations, effect.mode) || !effect.brightness) return;
+      const now = performance.now();
+      if (motionProgress(effect, now) < 1) return;
+      previewEffect = { ...effect, motionStartedAt: now, motionDuration: effect.duration * (slow ? 3 : 1) };
+      updateZonedPreview();
+      queuePhysicalEffect(previewEffect, true);
+    }
+
+    function handlePhoneMotion(event) {
+      const magnitude = acceleration => acceleration && [acceleration.x, acceleration.y, acceleration.z].every(Number.isFinite)
+        ? Math.hypot(acceleration.x, acceleration.y, acceleration.z) : null;
+      const linear = magnitude(event.acceleration);
+      const total = magnitude(event.accelerationIncludingGravity);
+      const movement = linear ?? (total === null ? 0 : Math.abs(total - 9.80665));
+      if (movement < 6) phoneMoving = false;
+      else if (movement >= 12 && !phoneMoving) {
+        phoneMoving = true;
+        playMotion();
+      }
+    }
+
+    async function enablePhoneMotion() {
+      const motionEvent = window.DeviceMotionEvent;
+      const button = get('enable-motion');
+      if (!window.isSecureContext || !motionEvent) motionPermission = 'unavailable';
+      else {
+        motionPermission = 'pending';
+        button.disabled = true;
+        updateMotionStatus(motionProgress(previewEffect, performance.now()));
+        try {
+          motionPermission = typeof motionEvent.requestPermission !== 'function' || await motionEvent.requestPermission() === 'granted'
+            ? 'enabled' : 'denied';
+        } catch {
+          motionPermission = 'denied';
+        }
+        if (motionPermission === 'enabled') window.addEventListener('devicemotion', handlePhoneMotion);
+      }
+      button.disabled = motionPermission === 'enabled';
+      if (button.disabled) button.textContent = '手機動作已啟用';
+      updateMotionStatus(motionProgress(previewEffect, performance.now()));
+    }
+
     function fireworkFlash(phase, start) {
       const elapsed = phase - start;
       return Math.max(0, Math.min(1, elapsed / .025, (.25 - elapsed) / .17));
@@ -984,7 +1078,7 @@
       }
 
       const rgb = effect.rgb;
-      const bloomStart = .50;
+      const bloomStart = fireworkBloomStart;
       const rise = Math.min(1, phase / bloomStart);
       const trail = Math.max(0, Math.min(1, (.62 - phase) / (.62 - bloomStart)));
       const lastPosition = handlePositions[handlePositions.length - 1];
@@ -997,11 +1091,22 @@
       };
     }
 
+    function makeMotionFrame(effect, phase, handlePositions) {
+      if (phase < 1 && effect.mode === 'motion-rainbow') return makeZonedFrame({ ...effect, mode: 'concert' }, phase, handlePositions);
+      if (phase < 1 && effect.mode === 'motion-spark') return makeZonedFrame({ ...effect, mode: 'burst' }, phase, handlePositions);
+      const glow = phase < 1 ? Math.max(0, Math.min(1, phase / .10, (1 - phase) / .72)) : 1;
+      const zone = { rgb: effect.rgb, glow };
+      return { center: zone, petals: Array(5).fill(zone), handle: handlePositions.map(() => zone) };
+    }
+
     function renderZonedPreview(now) {
       const effect = previewEffect;
+      const isMotion = Object.hasOwn(motionDurations, effect.mode);
       const animate = !reducedMotion.matches && effect.brightness > 0;
-      const phase = animate ? effectPhase(effect, now) : effect.mode === 'burst' ? .63 : 0;
-      const frame = makeZonedFrame(effect, phase, previewHandlePositions);
+      const phase = isMotion ? motionProgress(effect, now) : animate ? effectPhase(effect, now) : effect.mode === 'burst' ? .63 : 0;
+      const previewPhase = isMotion && !animate && phase < 1 ? .63 : phase;
+      const frame = isMotion ? makeMotionFrame(effect, previewPhase, previewHandlePositions) : makeZonedFrame(effect, phase, previewHandlePositions);
+      if (isMotion) updateMotionStatus(phase);
       const updateZone = (element, zone) => {
         element.style.setProperty('--zone-color', `rgb(${zone.rgb.join(' ')})`);
         element.style.setProperty('--zone-glow', zone.glow * effect.brightness);
@@ -1011,12 +1116,13 @@
       const stops = frame.handle.map(({ rgb, glow }, index) =>
         `rgb(${rgb.join(' ')} / ${glow * effect.brightness}) ${(index + .5) * 100 / frame.handle.length}%`);
       lamp.style.setProperty('--zone-strip', `linear-gradient(to top, ${stops.join(', ')})`);
-      if (animate) previewAnimation = requestAnimationFrame(renderZonedPreview);
+      if (isMotion ? phase < 1 : animate) previewAnimation = requestAnimationFrame(renderZonedPreview);
     }
 
     function updateZonedPreview() {
       cancelAnimationFrame(previewAnimation);
-      const zoned = previewEffect?.mode === 'concert' || previewEffect?.mode === 'burst';
+      const mode = previewEffect?.mode;
+      const zoned = mode === 'concert' || mode === 'burst' || Object.hasOwn(motionDurations, mode);
       lamp.toggleAttribute('data-zoned', zoned);
       if (document.hidden || get('lights').hidden) return;
       if (zoned) renderZonedPreview(performance.now());
@@ -1067,7 +1173,7 @@
       pixelStatus.textContent = '已結束逐格測試。可再選一個編號重新開始。';
     }
 
-    function makePhysicalFrame(effect) {
+    function makePhysicalFrame(effect, now = performance.now()) {
       const { mode, brightness } = effect;
       if (mode === 'pixel-test') return { head: pixelTestReference, handle: encodeTestPixel(effect.slot) };
       const rgb = scaleRgb(effect.rgb, brightness);
@@ -1077,24 +1183,34 @@
       }
       if (mode === 'steady') return { head: rgb };
 
-      if (appDynamicModes.has(mode)) return { head: makeAppModeRgb(effect, performance.now()) };
-      const phase = effectPhase(effect, performance.now());
-      const breath = Math.abs(1 - 2 * phase);
-      if (mode === 'concert' || mode === 'burst') {
-        const frame = makeZonedFrame(effect, phase, physicalHandlePositions);
+      if (appDynamicModes.has(mode)) return { head: makeAppModeRgb(effect, now) };
+      const isMotion = Object.hasOwn(motionDurations, mode);
+      const phase = isMotion ? motionProgress(effect, now) : effectPhase(effect, now);
+      if (mode === 'burst' || isMotion) {
+        const frame = isMotion ? makeMotionFrame(effect, phase, physicalHandlePositions) : makeZonedFrame(effect, phase, physicalHandlePositions);
         const headGlow = Math.max(frame.center.glow, ...frame.petals.map(petal => petal.glow));
+        const head = scaleRgb(frame.center.rgb, headGlow * brightness);
+        if (isMotion && (phase === 1 || mode === 'motion-shake')) return { head };
         return {
-          head: scaleRgb(frame.center.rgb, headGlow * brightness),
+          head,
           handle: encodeHandle(frame.handle.map(({ rgb, glow }) => scaleRgb(rgb, glow * brightness))),
         };
       }
 
+      // A whole-stick color write also replaces the handle, so keep the base color constant.
+      if (mode === 'concert') {
+        const colors = physicalHandlePositions.map(position =>
+          scaleRgb(paletteColor(concertHandleColors, position - phase), brightness));
+        return { head: scaleRgb(concertHeadColors[0], brightness), handle: encodeHandle(colors) };
+      }
+
+      const breath = mode === 'flow' ? .72 + .28 * (.5 + .5 * Math.cos(2 * Math.PI * phase)) : 1;
       const handle = encodeHandle(physicalHandlePositions.map((_, index) => {
-        const distance = Math.abs(index / physicalHandlePositions.length - phase);
-        const intensity = .14 + .86 * Math.max(0, 1 - Math.min(distance, 1 - distance) * 3);
-        return scaleRgb(rgb, intensity);
+        const offset = index / physicalHandlePositions.length - phase;
+        const wave = .5 + .5 * Math.cos(2 * Math.PI * offset);
+        return scaleRgb(effect.rgb, brightness * breath * (.40 + .60 * wave));
       }));
-      return { head: mode === 'flow' ? scaleRgb(rgb, .2 + .8 * breath) : rgb, handle };
+      return { head: rgb, handle };
     }
 
     function writeLightPacket(characteristic, packet) {
@@ -1121,17 +1237,28 @@
       const effect = connection.effect;
       if (activeConnection !== connection || document.hidden || connection.sendingEffect || !effect) return;
       const isPixelTest = effect.mode === 'pixel-test';
-      const animated = !isPixelTest && effect.mode !== 'steady' && effect.brightness > 0;
+      const frameStartedAt = performance.now();
+      const isMotion = Object.hasOwn(motionDurations, effect.mode);
+      const isSmoothHandle = smoothHandleModes.has(effect.mode);
+      const motionPlaying = isMotion && motionProgress(effect, frameStartedAt) < 1;
+      const animated = !isPixelTest && effect.mode !== 'steady' && effect.brightness > 0 && (!isMotion || motionPlaying);
       const needsFrame = (!effect.written && !effect.failed) || animated;
       const needsBattery = !isPixelTest && !connection.batteryChecked && !get('device').hidden;
       if (!needsFrame && !needsBattery) return;
 
-      const frameStartedAt = performance.now();
       connection.sendingEffect = true;
       const characteristic = connection.lightControl;
       try {
         if (needsFrame) {
-          const { head, handle } = makePhysicalFrame(effect);
+          let frameTime = frameStartedAt;
+          if (isSmoothHandle) {
+            // A slow Bluetooth write can hold the current color. Resume one step later without skipping ahead.
+            const elapsed = frameStartedAt - (effect.handleFrameStartedAt ?? frameStartedAt);
+            effect.handleFrameTime = (effect.handleFrameTime ?? effect.startedAt) + Math.min(elapsed, appFrameMs);
+            effect.handleFrameStartedAt = frameStartedAt;
+            frameTime = effect.handleFrameTime;
+          }
+          const { head, handle } = makePhysicalFrame(effect, frameTime);
           const headKey = head.join(',');
           const isCurrent = () => activeConnection === connection && !document.hidden && connection.effect === effect;
           if (isPixelTest || !handle || effect.mode === 'steady' || connection.headKey !== headKey) {
@@ -1139,11 +1266,18 @@
             if (!isCurrent()) return;
             await writeLightPacket(characteristic, packet);
             connection.headKey = headKey;
+            connection.handleKey = null;
           }
           // The full-color write also sets the handle, so apply the calibrated zones after it.
-          if (handle && isCurrent()) await writeLightPacket(characteristic, handle);
+          if (handle && isCurrent()) {
+            const handleKey = isSmoothHandle ? handle.join(',') : null;
+            if (!isSmoothHandle || connection.handleKey !== handleKey) {
+              await writeLightPacket(characteristic, handle);
+              connection.handleKey = handleKey;
+            }
+          }
           if (!isCurrent()) return;
-          effect.written = true;
+          effect.written = !motionPlaying;
           if (isPixelTest) {
             pixelStatus.textContent = `位置 ${effect.slot} 指令已送出，藍牙仍連線。請記錄哪裡變青，或「沒變色」。`;
             addTestStep(`逐格位置 ${effect.slot} 指令已獲 GATT 寫入回應。`);
@@ -1154,7 +1288,7 @@
           if (connection.reportedEffect !== effect.mode) addTestStep(`實體${label}指令已獲 GATT 寫入回應。`);
           connection.reportedEffect = effect.mode;
           const status = effect.mode === 'off' ? '已送出實體手燈的關燈指令。'
-            : effect.mode === 'concert' || effect.mode === 'burst'
+            : handle
               ? `已送出${label}的燈頭與握柄下四段指令。`
               : `已送出實體手燈的${label}設定。`;
           if (lightStatus.textContent !== status) lightStatus.textContent = status;
@@ -1180,7 +1314,7 @@
         if (activeConnection === connection && connection.effect) {
           if (connection.effect !== effect) schedulePhysicalEffect(connection, 0);
           else if (animated) {
-            const frameMs = appDynamicModes.has(effect.mode) ? appFrameMs : 85;
+            const frameMs = appDynamicModes.has(effect.mode) || isSmoothHandle ? appFrameMs : 85;
             schedulePhysicalEffect(connection, Math.max(15, frameMs - (performance.now() - frameStartedAt)));
           }
           else if (!isPixelTest && !connection.batteryChecked && !get('device').hidden) schedulePhysicalEffect(connection, 0);
@@ -1383,6 +1517,9 @@
     get('effects').querySelectorAll('.modes').forEach(wireModeStrip);
 
     for (const id of ['brightness', 'speed', 'effects']) get(id).addEventListener('input', updatePreview);
+    get('enable-motion').addEventListener('click', enablePhoneMotion);
+    get('test-motion').addEventListener('click', () => playMotion());
+    get('test-slow-spark').addEventListener('click', () => playMotion(true));
     get('light-power').addEventListener('click', event => {
       lightOn = !lightOn;
       event.currentTarget.textContent = lightOn ? '關燈' : '開燈';
