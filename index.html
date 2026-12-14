@@ -243,10 +243,21 @@
     .lamp[data-fan-color="true"] .lamp-head::after { background: radial-gradient(circle, #f000ff 8%, var(--lamp) 34%, transparent 70%); }
     .swatch[aria-pressed="true"] { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
     .color-picker { cursor: pointer; }
-    .color-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(84px, 32%); align-items: center; gap: 10px; margin-top: 6px; }
+    .color-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(96px, 32%); align-items: center; gap: 10px; margin-top: 6px; }
     .color-layout .colors { margin-top: 0; }
-    .wheel-control { display: grid; justify-items: center; gap: 4px; min-width: 0; }
+    .wheel-control { display: grid; justify-items: center; gap: 2px; min-width: 0; scroll-margin-block: 76px 12px; }
+    .wheel-tools { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
     .wheel-label { color: var(--muted); font-size: .75rem; }
+    .wheel-toggle { display: grid; place-items: center; width: 44px; height: 36px; padding: 0; border: 0; border-radius: 999px; background: transparent; cursor: pointer; touch-action: manipulation; }
+    .wheel-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+    .wheel-toggle-track { position: relative; width: 34px; height: 18px; border: 1px solid var(--line); border-radius: 999px; background: var(--soft); pointer-events: none; }
+    .wheel-toggle-track::after {
+      position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+      background: var(--muted); transition: transform 150ms ease; content: "";
+    }
+    .wheel-toggle[aria-checked="true"] .wheel-toggle-track { border-color: var(--primary); background: var(--primary); }
+    .wheel-toggle[aria-checked="true"] .wheel-toggle-track::after { transform: translateX(16px); background: var(--surface); }
+    @media (prefers-reduced-motion: reduce) { .wheel-toggle-track::after { transition: none; } }
     .color-wheel {
       position: relative; width: min(100%, 112px); aspect-ratio: 1; border-radius: 50%;
       background: radial-gradient(circle closest-side, #fff, #fff0),
@@ -254,6 +265,9 @@
       box-shadow: 0 0 0 1px var(--line); cursor: crosshair; touch-action: none; user-select: none;
     }
     .color-wheel:focus-visible { outline: 3px solid var(--primary); outline-offset: 4px; }
+    .color-layout.wheel-expanded { grid-template-columns: minmax(0, 1fr); }
+    .color-layout.wheel-expanded .colors { display: none; }
+    .color-layout.wheel-expanded .color-wheel { width: min(100%, 240px, 55svh); }
     .wheel-thumb {
       position: absolute; left: 50%; top: 50%; width: 15px; height: 15px;
       transform: translate(-50%, -50%); border: 2px solid #fff; border-radius: 50%;
@@ -304,6 +318,7 @@
       .content { padding: 20px 14px calc(88px + env(safe-area-inset-bottom)); }
       .bottom-nav { position: fixed; inset: auto 0 0; z-index: 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
       .bottom-nav .nav-link { flex-direction: column; justify-content: center; gap: 4px; margin: 0; padding: 6px 4px; font-size: 0.875rem; }
+      .wheel-control { scroll-margin-block-end: calc(76px + env(safe-area-inset-bottom)); }
     }
     @media (max-width: 560px) {
       .content { padding-top: 16px; }
@@ -406,7 +421,10 @@
                     <div id="color-wheel" class="color-wheel" role="slider" tabindex="0" aria-label="彩色色盤" aria-describedby="wheel-help" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0">
                       <span class="wheel-thumb" id="wheel-thumb" aria-hidden="true"></span>
                     </div>
-                    <span class="wheel-label" id="wheel-help">拖曳選色</span>
+                    <div class="wheel-tools">
+                      <span class="wheel-label" id="wheel-help">拖曳選色</span>
+                      <button class="wheel-toggle" id="wheel-toggle" type="button" role="switch" aria-label="放大色盤" aria-checked="false" aria-controls="color-wheel colors"><span class="wheel-toggle-track" aria-hidden="true"></span></button>
+                    </div>
                   </div>
                 </div>
               </fieldset>
@@ -605,6 +623,9 @@
     }
 
     const colorWheel = get('color-wheel');
+    const colorLayout = colorWheel.closest('.color-layout');
+    const wheelControl = colorWheel.closest('.wheel-control');
+    const wheelToggle = get('wheel-toggle');
     const wheelThumb = get('wheel-thumb');
     let wheelPointer = null;
     let wheelHue = 0;
@@ -663,6 +684,21 @@
     for (const type of ['pointercancel', 'lostpointercapture']) colorWheel.addEventListener(type, event => {
       if (event.pointerId === wheelPointer) wheelPointer = null;
     });
+    function toggleWheelSize() {
+      const expanded = wheelToggle.getAttribute('aria-checked') === 'false';
+      wheelPointer = null;
+      wheelToggle.setAttribute('aria-checked', String(expanded));
+      colorLayout.classList.toggle('wheel-expanded', expanded);
+      wheelControl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    }
+    wheelToggle.addEventListener('click', toggleWheelSize);
+    wheelToggle.addEventListener('touchend', event => {
+      if (!event.cancelable || event.touches.length) return;
+      const { clientX, clientY } = event.changedTouches[0];
+      if (!wheelToggle.contains(document.elementFromPoint(clientX, clientY))) return;
+      event.preventDefault();
+      toggleWheelSize();
+    }, { passive: false });
     colorWheel.addEventListener('keydown', event => {
       if (event.key === 'ArrowRight') wheelHue = wrapHue(wheelHue + 5);
       else if (event.key === 'ArrowLeft') wheelHue = wrapHue(wheelHue - 5);
