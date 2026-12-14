@@ -146,13 +146,6 @@
     .connect-actions { display: flex; flex-shrink: 0; gap: 8px; }
     .connect-actions .button { white-space: nowrap; }
     .power-toggle { gap: 8px; border-radius: 999px; touch-action: manipulation; }
-    .safari-guide { margin-block-end: 16px; border-inline-start: 4px solid var(--primary); background: var(--accent-soft); }
-    .safari-guide summary { min-height: 32px; padding-block: 4px; cursor: pointer; font-weight: 700; }
-    .safari-guide summary::marker, .safari-guide a { color: var(--primary); }
-    .safari-guide a { text-decoration: underline; text-underline-offset: 3px; }
-    .safari-guide p { margin-block: 8px 0; }
-    .safari-guide ol { margin-block: 8px 0; padding-inline-start: 22px; }
-    .safari-guide li + li { margin-block-start: 6px; }
     .control-grid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 16px; }
     .control-grid .card { margin: 0; }
     .lamp-card { display: flex; flex-direction: column; }
@@ -387,15 +380,6 @@
             <button type="button" id="connect" class="button primary" aria-describedby="connect-help">搜尋手燈</button>
           </div>
         </div>
-        <details class="card safari-guide" id="safari-guide" hidden>
-          <summary>Safari 藍牙設定｜只允許這個網站</summary>
-          <ol>
-            <li>安裝 beacio 並允許藍牙。<a href="https://apps.apple.com/tw/app/beacio/id6761301368">前往 App Store</a></li>
-            <li>用 Safari 分頁開啟本頁。點網址列的「頁面選單」，在「管理延伸功能」啟用 beacio，再點選 beacio。</li>
-            <li>選「允許一天」或「一律允許此網站」，再回來按「搜尋手燈」。</li>
-          </ol>
-          <p class="help">如果已允許所有網站，到「設定 → App → Safari → 延伸功能 → beacio」把「其他網站」改成「詢問」，再回到本頁授權。</p>
-        </details>
         <div class="control-grid">
           <div class="card lamp-card">
             <div class="card-head"><h2>燈效預覽</h2></div>
@@ -552,7 +536,6 @@
     const fanHandleColors = ['#ff0000', '#ff0047', '#df00bd', '#a000ff'].map(hexToRgb);
     let fanColorSelected = false;
     let lightOn = true;
-    const safariGuide = get('safari-guide');
     const testReport = get('test-report');
     const lightStatus = get('light-status');
     const lightStatusHint = lightStatus.textContent;
@@ -1460,8 +1443,7 @@
       }
       if (!canRequestBluetooth()) {
         if (isMobileSafari) {
-          safariGuide.open = true;
-          info.textContent = 'Safari 目前無法使用網頁藍牙。請依下方步驟為這個網站啟用 beacio。';
+          info.textContent = 'Safari 目前無法使用網頁藍牙。請確認 beacio 已對這個網站啟用。';
         } else {
           info.textContent = '這個瀏覽器未提供網頁藍牙。請使用 Android Chrome 或 iPhone Bluefy。';
         }
@@ -1486,7 +1468,6 @@
         else if (error?.name === 'NotFoundError') addTestStep('未選取裝置，或清單沒有找到裝置。', error);
         else addTestStep('無法開啟藍牙裝置清單。', error);
         if (isMobileSafari && error?.name === 'NotAllowedError') {
-          safariGuide.open = true;
           info.textContent = '藍牙權限尚未允許。請檢查 beacio 的藍牙與目前網站權限。';
           return;
         }
@@ -1587,8 +1568,6 @@
       pixelStatus.textContent = `已記錄位置 ${effect.slot}：${observation}`;
       addTestStep(`逐格位置 ${effect.slot} 實測：${observation}`);
     });
-    safariGuide.hidden = !isMobileSafari;
-    safariGuide.open = isMobileSafari && !canRequestBluetooth();
     startTestReport();
     showRoute();
     updatePixelControls();
