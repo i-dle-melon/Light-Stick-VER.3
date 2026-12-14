@@ -113,6 +113,9 @@
     .mobile-brand, .bottom-nav { display: none; }
     .content { width: min(100%, 1180px); margin-inline: auto; padding: 28px; }
     .page-head { display: grid; gap: 8px; margin-block-end: 20px; }
+    .lights-intro { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .lights-intro p { min-width: 0; }
+    .lights-intro .button { flex-shrink: 0; white-space: nowrap; }
     .muted { color: var(--muted); }
     .card { min-width: 0; padding: 22px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
     .card + .card { margin-top: 16px; }
@@ -313,10 +316,11 @@
     @media (max-width: 1050px) { .control-grid { grid-template-columns: 1fr 1fr; } }
     @media (max-width: 800px) {
       .sidebar, .desktop-title, .top-actions .status { display: none; }
-      .main-shell { margin: 0; }
-      .topbar { min-height: 62px; padding: 8px 16px; }
+      .main-shell { --mobile-header-inset: 16px; --mobile-content-inset: 14px; margin: 0; }
+      .topbar { min-height: 62px; padding: 8px var(--mobile-header-inset); }
       .mobile-brand { display: flex; padding: 0; }
-      .content { padding: 20px 14px calc(88px + env(safe-area-inset-bottom)); }
+      .content { padding: 20px var(--mobile-content-inset) calc(88px + env(safe-area-inset-bottom)); }
+      .lights-intro { padding-inline-end: calc(var(--mobile-header-inset) - var(--mobile-content-inset)); }
       .bottom-nav { position: fixed; inset: auto 0 0; z-index: 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
       .bottom-nav .nav-link { flex-direction: column; justify-content: center; gap: 4px; margin: 0; padding: 6px 4px; font-size: 0.875rem; }
       .wheel-control { scroll-margin-block-end: calc(76px + env(safe-area-inset-bottom)); }
@@ -364,7 +368,10 @@
       <section id="lights" aria-labelledby="lights-title">
         <div class="page-head">
           <h1 id="lights-title">燈光控制</h1>
-          <p class="muted">預覽顏色、亮度與燈效。</p>
+          <div class="lights-intro">
+            <p class="muted">預覽顏色、亮度與燈效。</p>
+            <button class="button" type="button" id="lights-disconnect" data-disconnect disabled>中斷連線</button>
+          </div>
         </div>
         <div class="card connect-card">
           <div class="connect-copy">
@@ -487,7 +494,7 @@
             <div><dt>裝置名稱</dt><dd id="device-name">—</dd></div>
             <div><dt>剩餘電量</dt><dd id="device-battery">—</dd></div>
           </dl>
-          <div class="actions"><button class="button" type="button" id="disconnect" disabled>中斷連線</button><a class="button" href="#lights">前往燈光控制</a></div>
+          <div class="actions"><button class="button" type="button" id="disconnect" data-disconnect disabled>中斷連線</button><a class="button" href="#lights">前往燈光控制</a></div>
           <p class="note">Android 請使用 Chrome。iPhone 可在 Safari 啟用 beacio，或用 Bluefy 開啟網頁。</p>
         </div>
         <div class="card">
@@ -529,6 +536,7 @@
 
   <script>
     const get = id => document.getElementById(id);
+    const disconnectButtons = document.querySelectorAll('[data-disconnect]');
     const root = document.documentElement;
     const routeNames = ['lights', 'device'];
     const routeLinks = document.querySelectorAll('[data-route]');
@@ -788,7 +796,7 @@
       lightStatus.textContent = isConnected ? '正在檢查實體控燈服務。' : lightStatusHint;
       get('connect').textContent = isConnected ? '已連線' : lastDevice ? '重新連線' : '搜尋手燈';
       get('connect').disabled = isConnected;
-      get('disconnect').disabled = !isConnected;
+      for (const button of disconnectButtons) button.disabled = !isConnected;
       updatePixelControls();
     }
 
@@ -1567,7 +1575,7 @@
       updatePreview();
     });
     get('connect').addEventListener('click', connect);
-    get('disconnect').addEventListener('click', disconnect);
+    for (const button of disconnectButtons) button.addEventListener('click', disconnect);
     get('copy-report').addEventListener('click', copyTestReport);
     pixelFinish.addEventListener('click', finishPixelTest);
     pixelRecord.addEventListener('submit', event => {
