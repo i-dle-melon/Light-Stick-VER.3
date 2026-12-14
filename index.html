@@ -146,6 +146,13 @@
     .connect-actions { display: flex; flex-shrink: 0; gap: 8px; }
     .connect-actions .button { white-space: nowrap; }
     .power-toggle { gap: 8px; border-radius: 999px; touch-action: manipulation; }
+    .safari-guide { border-inline-start: 4px solid var(--primary); background: var(--accent-soft); }
+    .safari-guide summary { min-height: 32px; padding-block: 4px; cursor: pointer; font-weight: 700; }
+    .safari-guide summary::marker, .safari-guide a { color: var(--primary); }
+    .safari-guide a { text-decoration: underline; text-underline-offset: 3px; }
+    .safari-guide p { margin-block: 8px 0; }
+    .safari-guide ol { margin-block: 8px 0; padding-inline-start: 22px; }
+    .safari-guide li + li { margin-block-start: 6px; }
     .control-grid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 16px; }
     .control-grid .card { margin: 0; }
     .lamp-card { display: flex; flex-direction: column; }
@@ -481,6 +488,15 @@
           <div class="actions"><button class="button" type="button" id="disconnect" data-disconnect disabled>中斷連線</button><a class="button" href="#lights">前往燈光控制</a></div>
           <p class="note">Android 請使用 Chrome。iPhone 可在 Safari 啟用 beacio，或用 Bluefy 開啟網頁。</p>
         </div>
+        <details class="card safari-guide" id="safari-guide">
+          <summary>Safari 藍牙設定｜只允許這個網站</summary>
+          <ol>
+            <li>安裝 beacio 並允許藍牙。<a href="https://apps.apple.com/tw/app/beacio/id6761301368">前往 App Store</a></li>
+            <li>用 Safari 分頁開啟本頁。點網址列的「頁面選單」，在「管理延伸功能」啟用 beacio，再點選 beacio。</li>
+            <li>選「允許一天」或「一律允許此網站」，再回來按「搜尋手燈」。</li>
+          </ol>
+          <p class="help">如果已允許所有網站，到「設定 → App → Safari → 延伸功能 → beacio」把「其他網站」改成「詢問」，再回到本頁授權。</p>
+        </details>
         <div class="card">
           <div class="card-head">
             <h2 id="pixel-title">實體手燈 18 格對照</h2>
