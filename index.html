@@ -752,7 +752,7 @@
       fanColorButton.setAttribute('aria-pressed', String(fanColorSelected));
       const speedLabel = ['很慢', '慢', '中', '快', '很快'][speed - 1];
       const cycleMs = 3400 - speed * 540;
-      const duration = isConcert ? [3200, 2650, 2250, 1800, 1400][speed - 1]
+      const duration = isConcert ? [2600, 2000, 1500, 1150, 850][speed - 1]
         : isSmoothHandle ? cycleMs + 650
         : isMotion ? motionDurations[effect.value] * [1.6, 1.25, 1, .85, .7][speed - 1]
         : mode === 'burst' ? Math.max(1100, cycleMs) : cycleMs;
@@ -767,6 +767,7 @@
         : effect.value === 'party' ? '循環切換色相，中間熄一下；選白色時可能看不出換色。實體會快速閃爍，畫面預覽已放慢。'
         : isRainbow ? '整支手燈連續換色，不插入熄燈。實體亮度上限 50%。'
         : isMotion ? '搖動手機或按測試鍵可播放一次，循環播放再按一次即可停止。實體燈頭和握柄上半部一起換色。'
+        : isConcert ? '實體燈頭與握柄上半部連續換色，下四格另有分區漸變。'
         : isSmoothHandle ? '實體燈頭與握柄上半部維持常亮，握柄下四格平滑播放燈效。'
         : '官方 App 模式控制整支手燈；自訂分區仍只控制整個燈頭與握柄下四段。';
       get('motion-controls').hidden = !isMotion;
@@ -985,6 +986,7 @@
     }
 
     const appFrameMs = 70;
+    const zonedFrameMs = 85;
     const appDynamicModes = new Set(['flash', 'party', 'pulse', 'rainbow']);
 
     function rgbToHsv(rgb) {
@@ -1266,11 +1268,14 @@
         };
       }
 
-      // A whole-stick color write also replaces the handle, so keep the base color constant.
       if (mode === 'concert') {
-        const colors = physicalHandlePositions.map(position =>
-          scaleRgb(paletteColor(concertHandleColors, position - phase), brightness));
-        return { head: scaleRgb(concertHeadColors[0], brightness), handle: encodeHandle(colors) };
+        const frame = makeZonedFrame(effect, phase, physicalHandlePositions);
+        const head = scaleRgb(frame.center.rgb, brightness);
+        // Anchor the grip gradient between whole-stick writes to soften both color transitions.
+        const gripBase = paletteColor(concertHeadColors, -effectPhase(effect, now + zonedFrameMs / 2));
+        const colors = frame.handle.map(({ rgb }) => scaleRgb(
+          gripBase.map((channel, index) => channel + (rgb[index] - channel) * .18), brightness));
+        return { head, handle: encodeHandle(colors) };
       }
 
       const breath = mode === 'flow' ? .72 + .28 * (.5 + .5 * Math.cos(2 * Math.PI * phase)) : 1;
@@ -1311,7 +1316,7 @@
       const isSmoothHandle = smoothHandleModes.has(effect.mode);
       const motionPlaying = isMotion && motionProgress(effect, frameStartedAt) < 1;
       const animated = !isPixelTest && effect.mode !== 'steady' && effect.brightness > 0 && (!isMotion || motionPlaying || effect.motionLoop);
-      const frameMs = appDynamicModes.has(effect.mode) || isSmoothHandle ? appFrameMs : 85;
+      const frameMs = effect.mode !== 'concert' && (appDynamicModes.has(effect.mode) || isSmoothHandle) ? appFrameMs : zonedFrameMs;
       const needsFrame = (!effect.written && !effect.failed) || (animated && (!isMotion || motionPlaying));
       const needsBattery = !isPixelTest && !connection.batteryChecked && !get('device').hidden;
       if (!needsFrame && !needsBattery) {
@@ -1327,7 +1332,7 @@
           if (isSmoothHandle) {
             // A slow Bluetooth write can hold the current color. Resume one step later without skipping ahead.
             const elapsed = frameStartedAt - (effect.handleFrameStartedAt ?? frameStartedAt);
-            effect.handleFrameTime = (effect.handleFrameTime ?? effect.startedAt) + Math.min(elapsed, appFrameMs);
+            effect.handleFrameTime = (effect.handleFrameTime ?? effect.startedAt) + Math.min(elapsed, frameMs);
             effect.handleFrameStartedAt = frameStartedAt;
             frameTime = effect.handleFrameTime;
           }
