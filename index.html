@@ -213,8 +213,7 @@
     }
     .lamp[data-animation="pulse"] :is(.lamp-petal, .lamp-head, .lamp-handle)::after { animation: pulse var(--cycle) linear infinite; }
     .lamp[data-animation="rotation"] .lamp-petal::after { animation: rotate-light var(--cycle) linear infinite; animation-delay: calc(var(--cycle) * var(--delay)); }
-    .lamp[data-animation="flow"] :is(.lamp-petal, .lamp-head)::after { animation: flow-breath var(--cycle) linear infinite; }
-    .lamp:is([data-animation="flow"], [data-animation="rotation"]) .lamp-handle::after {
+    .lamp[data-animation="rotation"] .lamp-handle::after {
       background: repeating-linear-gradient(to bottom, var(--lamp), color-mix(in srgb, var(--lamp) 18%, transparent) 25%, var(--lamp) 50%);
       background-size: 100% 200%;
       animation: concert-handle var(--cycle) linear infinite;
@@ -230,7 +229,6 @@
     .lamp[data-zoned] .lamp-handle::after { background: var(--zone-strip); opacity: 1; }
     @keyframes pulse { 50% { opacity: 0; } }
     @keyframes rotate-light { 20%, 80% { opacity: calc(var(--glow) * 0.25); } }
-    @keyframes flow-breath { 50% { opacity: calc(var(--glow) * .2); } }
     @keyframes concert-handle { to { background-position: 0 100%; } }
     @media (prefers-reduced-motion: reduce) { .lamp, :is(.lamp-petal, .lamp-head, .lamp-handle)::after { animation: none !important; } }
     .lamp-caption { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.875rem; color: var(--muted); }
@@ -586,7 +584,6 @@
     const fireworkBloomStart = .50;
     const fireworkPetalDelays = [.063, .092, .092, .063, .032];
     const motionDurations = { 'motion-rainbow': 1550, 'motion-shake': 650, 'motion-spark': 1400 };
-    const motionLoopPauseMs = 280;
     const motionStatus = get('motion-status');
     let motionPermission = 'idle';
     let phoneMoving = false;
@@ -753,8 +750,8 @@
       const speedLabel = ['很慢', '慢', '中', '快', '很快'][speed - 1];
       const cycleMs = 3400 - speed * 540;
       const duration = isConcert ? [2600, 2000, 1500, 1150, 850][speed - 1]
-        : isSmoothHandle ? cycleMs + 650
-        : isMotion ? motionDurations[effect.value] * [1.6, 1.25, 1, .85, .7][speed - 1]
+        : isMotion || effect.value === 'flow'
+          ? motionDurations[effect.value === 'flow' ? 'motion-spark' : effect.value] * [1.6, 1.25, 1, .85, .7][speed - 1]
         : mode === 'burst' ? Math.max(1100, cycleMs) : cycleMs;
       root.style.setProperty('--lamp', color);
       root.style.setProperty('--glow', outputBrightness);
@@ -768,7 +765,8 @@
         : isRainbow ? '整支手燈連續換色，不插入熄燈。實體亮度上限 50%。'
         : isMotion ? '搖動手機或按測試鍵可播放一次，循環播放再按一次即可停止。實體燈頭和握柄上半部一起換色。'
         : isConcert ? '實體燈頭與握柄上半部連續換色，下四格另有分區漸變。'
-        : isSmoothHandle ? '實體燈頭與握柄上半部維持常亮，握柄下四格平滑播放燈效。'
+        : effect.value === 'flow' ? '握柄下四格沿用火花的上升與收光節奏，燈頭與握柄上半部維持常亮。'
+        : effect.value === 'rotation' ? '燈頭與握柄上半部維持常亮，亮點在握柄下四格之間依序交接。'
         : '官方 App 模式控制整支手燈；自訂分區仍只控制整個燈頭與握柄下四段。';
       get('motion-controls').hidden = !isMotion;
       get('test-slow-spark').hidden = effect.value !== 'motion-spark';
@@ -1054,8 +1052,8 @@
     function motionProgress(effect, now) {
       if (effect.motionStartedAt === undefined) return 1;
       const elapsed = Math.max(0, now - effect.motionStartedAt);
-      const position = effect.motionLoop ? elapsed % (effect.motionDuration + motionLoopPauseMs) : elapsed;
-      return Math.min(1, position / effect.motionDuration);
+      if (effect.motionLoop) return (elapsed % effect.motionDuration) / effect.motionDuration;
+      return Math.min(1, elapsed / effect.motionDuration);
     }
 
     function updateMotionButtons() {
@@ -1137,6 +1135,14 @@
       return Math.max(0, Math.min(1, elapsed / .025, (.25 - elapsed) / .17));
     }
 
+    function fireworkTrail(phase, handlePositions, fadeIn) {
+      const rise = Math.min(1, phase / fireworkBloomStart);
+      const trail = Math.max(0, Math.min(1, (.62 - phase) / (.62 - fireworkBloomStart)));
+      const launch = fadeIn ? Math.min(1, phase / .08) : 1;
+      const lastPosition = handlePositions[handlePositions.length - 1];
+      return handlePositions.map(position => launch * trail * Math.max(0, 1 - Math.abs(position / lastPosition - rise) * 3.6));
+    }
+
     function makeZonedFrame(effect, phase, handlePositions) {
       if (effect.mode === 'concert') {
         const headPhase = -phase;
@@ -1149,16 +1155,19 @@
       }
 
       const rgb = effect.rgb;
+      if (effect.mode === 'flow') {
+        const center = { rgb, glow: 1 };
+        return {
+          center,
+          petals: Array(5).fill(center),
+          handle: fireworkTrail(phase, handlePositions, true).map(glow => ({ rgb, glow })),
+        };
+      }
       const bloomStart = fireworkBloomStart;
-      const rise = Math.min(1, phase / bloomStart);
-      const trail = Math.max(0, Math.min(1, (.62 - phase) / (.62 - bloomStart)));
-      const lastPosition = handlePositions[handlePositions.length - 1];
       return {
         center: { rgb, glow: fireworkFlash(phase, bloomStart) },
         petals: fireworkPetalDelays.map(delay => ({ rgb, glow: fireworkFlash(phase, bloomStart + delay) })),
-        handle: handlePositions.map(position => ({
-          rgb, glow: trail * Math.max(0, 1 - Math.abs(position / lastPosition - rise) * 3.6),
-        })),
+        handle: fireworkTrail(phase, handlePositions, effect.motionLoop).map(glow => ({ rgb, glow })),
       };
     }
 
@@ -1193,7 +1202,7 @@
     function updateZonedPreview() {
       cancelAnimationFrame(previewAnimation);
       const mode = previewEffect?.mode;
-      const zoned = mode === 'concert' || mode === 'burst' || Object.hasOwn(motionDurations, mode);
+      const zoned = mode === 'concert' || mode === 'burst' || mode === 'flow' || Object.hasOwn(motionDurations, mode);
       lamp.toggleAttribute('data-zoned', zoned);
       if (document.hidden || get('lights').hidden) return;
       if (zoned) renderZonedPreview(performance.now());
@@ -1278,12 +1287,18 @@
         return { head, handle: encodeHandle(colors) };
       }
 
-      const breath = mode === 'flow' ? .72 + .28 * (.5 + .5 * Math.cos(2 * Math.PI * phase)) : 1;
-      const handle = encodeHandle(physicalHandlePositions.map((_, index) => {
-        const offset = index / physicalHandlePositions.length - phase;
-        const wave = .5 + .5 * Math.cos(2 * Math.PI * offset);
-        return scaleRgb(effect.rgb, brightness * breath * (.40 + .60 * wave));
-      }));
+      if (mode === 'flow') {
+        const handle = encodeHandle(fireworkTrail(phase, physicalHandlePositions, true)
+          .map(glow => scaleRgb(effect.rgb, brightness * glow)));
+        return { head: rgb, handle };
+      }
+
+      const weights = physicalHandlePositions.map((_, index) => {
+        const distance = Math.abs(index / physicalHandlePositions.length - phase);
+        return Math.max(0, 1 - Math.min(distance, 1 - distance) * 3);
+      });
+
+      const handle = encodeHandle(weights.map(weight => scaleRgb(rgb, .14 + .86 * weight)));
       return { head: rgb, handle };
     }
 
@@ -1315,24 +1330,22 @@
       const isMotion = Object.hasOwn(motionDurations, effect.mode);
       const isSmoothHandle = smoothHandleModes.has(effect.mode);
       const motionPlaying = isMotion && motionProgress(effect, frameStartedAt) < 1;
-      const animated = !isPixelTest && effect.mode !== 'steady' && effect.brightness > 0 && (!isMotion || motionPlaying || effect.motionLoop);
-      const frameMs = effect.mode !== 'concert' && (appDynamicModes.has(effect.mode) || isSmoothHandle) ? appFrameMs : zonedFrameMs;
-      const needsFrame = (!effect.written && !effect.failed) || (animated && (!isMotion || motionPlaying));
+      const animated = !isPixelTest && effect.mode !== 'steady' && effect.brightness > 0 && (!isMotion || motionPlaying);
+      const frameMs = appDynamicModes.has(effect.mode) ? appFrameMs : zonedFrameMs;
+      const needsFrame = (!effect.written && !effect.failed) || animated;
       const needsBattery = !isPixelTest && !connection.batteryChecked && !get('device').hidden;
-      if (!needsFrame && !needsBattery) {
-        if (animated) schedulePhysicalEffect(connection, frameMs);
-        return;
-      }
+      if (!needsFrame && !needsBattery) return;
 
       connection.sendingEffect = true;
       const characteristic = connection.lightControl;
       try {
         if (needsFrame) {
           let frameTime = frameStartedAt;
-          if (isSmoothHandle) {
+          if (isSmoothHandle || effect.motionLoop) {
             // A slow Bluetooth write can hold the current color. Resume one step later without skipping ahead.
             const elapsed = frameStartedAt - (effect.handleFrameStartedAt ?? frameStartedAt);
-            effect.handleFrameTime = (effect.handleFrameTime ?? effect.startedAt) + Math.min(elapsed, frameMs);
+            effect.handleFrameTime = (effect.handleFrameTime ?? (effect.motionLoop ? effect.motionStartedAt : effect.startedAt))
+              + Math.min(elapsed, frameMs);
             effect.handleFrameStartedAt = frameStartedAt;
             frameTime = effect.handleFrameTime;
           }
